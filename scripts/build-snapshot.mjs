@@ -4,7 +4,7 @@
  * - dhamma-ontology (203 canonical concepts + 82 contextual phrases)
  * - tipitaka-knowledge-graph (198 verified cross-text hubs + release counts, quote-free)
  * - jataka-knowledge-graph (550-title catalogue + 30 verified stories + 48 Saṃsāra Thread stops)
- * - buddhist-historical-atlas (12 evidence-tiered classical South Asian Buddhist sites)
+ * - buddhist-historical-atlas (24 evidence-tiered classical South Asian Buddhist sites + 7 transmission milestones)
  *
  * Strictly excludes private sermon archives (e.g. waharaka-deshana-cosmos).
  */
@@ -51,6 +51,7 @@ function main() {
   const jatReport = readLocalJson('../jataka-knowledge-graph/graph/verification_report.json');
 
   const histPlaces = readLocalJson('../buddhist-historical-atlas/data/places.json');
+  const histRoutes = readLocalJson('../buddhist-historical-atlas/data/routes.json');
   const histManifest = readLocalJson('../buddhist-historical-atlas/data/manifest.json');
   const misattributions = readLocalJson('../dhamma-atlas/verify/misattributions.json');
 
@@ -131,7 +132,7 @@ function main() {
   const snapshot = {
     schema_version: 2,
     scope_boundary:
-      'Quote-free research metadata covering Dhamma Ontology (v0.1), Tipiṭaka Cosmos (13 indexed BJT Khuddaka Nikāya books), Jātaka Cosmos (550-title catalogue, 30 verified stories), and Buddhist Historical Atlas (12 evidence-tiered South Asian pilot sites). Empty results reflect indexed coverage only, never doctrinal or historical absence. Private sermon archives (such as waharaka-deshana-cosmos) are strictly excluded.',
+      'Quote-free research metadata covering Dhamma Ontology (v0.1), Tipiṭaka Cosmos (13 indexed BJT Khuddaka Nikāya books), Jātaka Cosmos (550-title catalogue, 30 verified stories), and Buddhist Historical Atlas (24 evidence-tiered South Asian sites + 7 transmission milestones). Empty results reflect indexed coverage only, never doctrinal or historical absence. Private sermon archives (such as waharaka-deshana-cosmos) are strictly excluded.',
     corpora: {
       ontology: {
         package_version: ontManifest.data.package_version,
@@ -165,6 +166,7 @@ function main() {
       historical_atlas: {
         package_version: histManifest.data.package_version,
         total_places: histManifest.data.counts.total_places,
+        total_route_stops: histManifest.data.counts.total_route_stops ?? 0,
         by_region: histManifest.data.counts.by_region,
         by_canonical_status: histManifest.data.counts.by_canonical_status,
         by_archaeological_status: histManifest.data.counts.by_archaeological_status,
@@ -184,6 +186,7 @@ function main() {
       samsara_threads: jatThreads.data.threads,
     },
     historical_places: histPlaces.data.places,
+    historical_routes: histRoutes.data.routes ?? [],
     misattributions: misattributions.data.entries,
   };
 
@@ -192,7 +195,7 @@ function main() {
 
   const manifest = {
     schema_version: 3,
-    package_version: '0.3.0',
+    package_version: '0.3.1',
     inputs: {
       ontology_manifest_sha256: ontManifest.sha256,
       tipitaka_queue_sha256: tipQueue.sha256,
@@ -203,6 +206,7 @@ function main() {
       jataka_metrics_sha256: jatMetrics.sha256,
       jataka_report_sha256: jatReport.sha256,
       historical_places_sha256: histPlaces.sha256,
+      historical_routes_sha256: histRoutes.sha256,
       historical_manifest_sha256: histManifest.sha256,
       misattributions_sha256: misattributions.sha256,
     },
@@ -218,7 +222,7 @@ function main() {
   fs.writeFileSync(path.join(DATA_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   console.log(
-    `Built v0.2 data/snapshot.json (${manifest.snapshot.bytes} bytes, sha256=${snapshotSha.slice(0, 12)}...): ` +
+    `Built v0.3.1 data/snapshot.json (${manifest.snapshot.bytes} bytes, sha256=${snapshotSha.slice(0, 12)}...): ` +
       `${snapshot.corpora.ontology.canonical_count} canonical concepts, ` +
       `${snapshot.corpora.tipitaka.cross_text_hubs} Tipiṭaka hubs, ` +
       `${snapshot.corpora.jataka.catalogue_titles} Jātaka slots (${snapshot.corpora.jataka.verified_stories} verified), ` +

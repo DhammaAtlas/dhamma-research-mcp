@@ -7,6 +7,28 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DATA_DIR = path.resolve(__dirname, '../data');
 const MAX_RESPONSE_BYTES = 64 * 1024;
 
+const PHONETIC_SYNONYMS = {
+  nirvana: 'nibbana',
+  karma: 'kamma',
+  dharma: 'dhamma',
+  trishna: 'tanha',
+  tishna: 'tanha',
+  prajna: 'panna',
+  dhyana: 'jhana',
+  anatman: 'anatta',
+  anitya: 'anicca',
+  shila: 'sila',
+  maitri: 'metta',
+  smriti: 'sati',
+  arhat: 'arahant',
+  samskara: 'sankhara',
+  skandha: 'five_aggregates',
+  shunyata: 'emptiness',
+  pratityasamutpada: 'dependent_origination',
+  vipashyana: 'insight',
+  shamatha: 'calm_meditation',
+};
+
 function fold(text) {
   return String(text ?? '')
     .normalize('NFD')
@@ -71,7 +93,8 @@ export function createResearchEngineFromData(snapshot, manifest) {
     const includeContextual = Boolean(args.include_contextual);
     const limit = clampLimit(args.limit, 10, 50);
     const qLower = q.normalize('NFC').toLowerCase();
-    const qFold = fold(q);
+    const qFoldRaw = fold(q);
+    const qFold = PHONETIC_SYNONYMS[qFoldRaw] ?? qFoldRaw;
 
     const pool = Object.values(snapshot.ontology.canonical);
     if (includeContextual) {
@@ -350,7 +373,7 @@ export function createResearchEngineFromData(snapshot, manifest) {
     const archFilter = args.archaeological_status
       ? requireQuery(args.archaeological_status, 'archaeological_status').toLowerCase()
       : '';
-    const limit = clampLimit(args.limit, 12, 50);
+    const limit = clampLimit(args.limit, 24, 50);
     const qFold = fold(q);
     const qLower = q.normalize('NFC').toLowerCase();
 
@@ -405,7 +428,7 @@ export function createResearchEngineFromData(snapshot, manifest) {
       total_matches: hits.length,
       results,
       scope_note:
-        'Pilot gazetteer covers 12 classical South Asian Buddhist sites separating canonical attestations, chronicle traditions, and archaeological status. Coordinates are approximate modern reference points.',
+        `Gazetteer covers ${places.length} classical South Asian Buddhist sites across Majjhimadesa, Gandhāra, and Ancient Sri Lanka, separating canonical attestations, chronicle traditions, and archaeological status. Coordinates are approximate modern reference points.`,
     });
   }
 
@@ -414,11 +437,16 @@ export function createResearchEngineFromData(snapshot, manifest) {
     const place = (snapshot.historical_places ?? []).find((p) => p.id === id);
     if (!place) {
       throw new Error(
-        `Historical place "${args.place_id}" not found in the 12-site pilot gazetteer. Use search_historical_places to list available IDs.`
+        `Historical place "${args.place_id}" not found in the ${(snapshot.historical_places ?? []).length}-site gazetteer. Use search_historical_places to list available IDs.`
       );
     }
+    const transmissionMilestone =
+      (snapshot.historical_routes ?? [])
+        .flatMap((r) => r.stops ?? [])
+        .find((s) => s.place_id === id) ?? null;
     return bounded({
       place,
+      transmission_milestone: transmissionMilestone,
       scope_note:
         'Early canonical attestations, commentarial/chronicle traditions, and archaeological status are kept strictly separated; coordinates are approximate modern reference points.',
     });
@@ -727,7 +755,7 @@ export function createResearchEngineFromData(snapshot, manifest) {
     {
       name: 'search_historical_places',
       description:
-        'Search the 12-site evidence-tiered Buddhist Historical Atlas pilot gazetteer across Majjhimadesa and Ancient Sri Lanka by name, locality, region, or archaeological status.',
+        'Search the 24-site evidence-tiered Buddhist Historical Atlas gazetteer across Majjhimadesa, Gandhāra, and Ancient Sri Lanka by name, locality, region, or archaeological status.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -737,7 +765,7 @@ export function createResearchEngineFromData(snapshot, manifest) {
             type: 'string',
             enum: ['archaeologically_attested', 'traditional_identification', 'debated'],
           },
-          limit: { type: 'integer', minimum: 1, maximum: 50, default: 12 },
+          limit: { type: 'integer', minimum: 1, maximum: 50, default: 24 },
         },
         additionalProperties: false,
       },

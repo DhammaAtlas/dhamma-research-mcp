@@ -13,15 +13,16 @@ const ROOT = path.resolve(__dirname, '..');
 
 test('v0.3 snapshot manifest SHA-256 verifies all 4 pillars + quote verifier and strictly excludes private Waharaka data', () => {
   const { manifest, snapshot } = loadVerifiedSnapshot();
-  assert.equal(manifest.package_version, '0.3.0');
+  assert.equal(manifest.package_version, '0.3.1');
   assert.match(manifest.snapshot.sha256, /^[0-9a-f]{64}$/);
   assert.equal(snapshot.corpora.ontology.canonical_count, 203);
   assert.equal(snapshot.corpora.ontology.contextual_count, 82);
   assert.equal(snapshot.corpora.jataka.catalogue_titles, 550);
   assert.equal(snapshot.corpora.jataka.verified_stories, 30);
   assert.equal(snapshot.corpora.jataka.samsara_stops, 48);
-  assert.equal(snapshot.corpora.historical_atlas.total_places, 12);
-  assert.ok(snapshot.corpora.quote_verifier.misattributions_count >= 10);
+  assert.equal(snapshot.corpora.historical_atlas.total_places, 24);
+  assert.equal(snapshot.corpora.historical_atlas.total_route_stops, 7);
+  assert.ok(snapshot.corpora.quote_verifier.misattributions_count >= 18);
 
   const rawText = fs.readFileSync(path.join(ROOT, 'data/snapshot.json'), 'utf8');
   assert.doesNotMatch(rawText, /raw-sermons|cd_track|Waharaka-study/i);
@@ -32,8 +33,11 @@ test('all 8 read-only tools return grounded, bounded results with explicit scope
 
   const overview = engine.callTool('corpus_overview');
   assert.equal(overview.corpora.tipitaka.canonical_books, 13);
-  assert.equal(overview.corpora.historical_atlas.total_places, 12);
+  assert.equal(overview.corpora.historical_atlas.total_places, 24);
   assert.ok(overview.scope_boundary.includes('strictly excluded'));
+
+  const nirvanaHits = engine.callTool('search_concepts', { query: 'nirvana' });
+  assert.equal(nirvanaHits.results[0].id, 'nibbana');
 
   const tanhaHits = engine.callTool('search_concepts', { query: 'තණ්හා' });
   assert.equal(tanhaHits.results[0].id, 'tanha');
@@ -60,12 +64,15 @@ test('all 8 read-only tools return grounded, bounded results with explicit scope
   assert.match(trace.scope_note, /never independently established historical identity/);
 
   const lankaPlaces = engine.callTool('search_historical_places', { region: 'sri_lanka' });
-  assert.equal(lankaPlaces.total_matches, 3);
+  assert.equal(lankaPlaces.total_matches, 8);
   assert.ok(lankaPlaces.results.every((p) => p.canonical_status === 'not_in_early_canon'));
 
   const kapila = engine.callTool('get_historical_place', { place_id: 'kapilavatthu' });
   assert.equal(kapila.place.archaeological_horizon.status, 'debated');
   assert.equal(kapila.place.canonical_attestation.status, 'attested_in_canon');
+
+  const patali = engine.callTool('get_historical_place', { place_id: 'pataliputta' });
+  assert.equal(patali.transmission_milestone.step, 3);
 
   const urnRes = engine.callTool('resolve_urn', { urn: 'dhamma:place/uruvela' });
   assert.equal(urnRes.kind, 'place');
@@ -139,7 +146,7 @@ test('end-to-end stdio JSON-RPC MCP server handles initialize, tools/list (8 too
 
   await done;
 
-  assert.equal(responses[0].result.serverInfo.version, '0.3.0');
+  assert.equal(responses[0].result.serverInfo.version, '0.3.1');
   assert.equal(responses[1].result.tools.length, 11);
   for (const tool of responses[1].result.tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
@@ -147,7 +154,7 @@ test('end-to-end stdio JSON-RPC MCP server handles initialize, tools/list (8 too
   }
 
   const payload = JSON.parse(responses[2].result.content[0].text);
-  assert.equal(payload.corpora.historical_atlas.total_places, 12);
+  assert.equal(payload.corpora.historical_atlas.total_places, 24);
 });
 
 test('end-to-end Streamable HTTP MCP server handles healthz, POST /mcp, notifications (202), and rejects GET /mcp (405)', async () => {
