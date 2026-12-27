@@ -1,6 +1,6 @@
 {
-  "schema_version": 2,
-  "package_version": "0.2.0",
+  "schema_version": 3,
+  "package_version": "0.3.0",
   "inputs": {
     "ontology_manifest_sha256": "8fe98efdc12ae28f6023033dcb7b8ecada26ec38763995bae53e5d77fd8b1d04",
     "tipitaka_queue_sha256": "b7e8dc4598c023fc03df3803c4cacc92cf47303b9cec56ea13da4dc416521472",
@@ -11,11 +11,12 @@
     "jataka_metrics_sha256": "575c73dccf15ca04f677e654db1551ce07a748a3f519561db80f5cfb8ca055ae",
     "jataka_report_sha256": "7c53947d9bdf6cac6404eebe887679933f343c485832ac9ca677dec75aa6521d",
     "historical_places_sha256": "e44aca6916513e179d34d6e602d1eb2b9e7b4f77e900d5588c9cb9c139ab5926",
-    "historical_manifest_sha256": "dedbc93c161453a8982b634cd3548d9ec17385f22487de8c9f8be3da2b59d214"
+    "historical_manifest_sha256": "dedbc93c161453a8982b634cd3548d9ec17385f22487de8c9f8be3da2b59d214",
+    "misattributions_sha256": "178d930d93a3e0987a64f3d7f2bf3f3b16f04a1f45791dfbbf484f2cc822063e"
   },
   "snapshot": {
     "file": "snapshot.json",
-    "bytes": 1887069,
-    "sha256": "325d57fc6dabd33f2f96e376269efcba0f44b639069b5ec87795d487c7369e47"
+    "bytes": 1895520,
+    "sha256": "caec4ae95195f710c17d4e310f5b32d061a65bd329c8821e2a09775406b68194"
   }
 }

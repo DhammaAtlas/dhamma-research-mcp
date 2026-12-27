@@ -52,6 +52,7 @@ function main() {
 
   const histPlaces = readLocalJson('../buddhist-historical-atlas/data/places.json');
   const histManifest = readLocalJson('../buddhist-historical-atlas/data/manifest.json');
+  const misattributions = readLocalJson('../dhamma-atlas/verify/misattributions.json');
 
   // Compact quote-free Tipiṭaka cross-text hub index
   const rawHubs = tipReport.data.research_context?.cross_text_hubs ?? {};
@@ -168,6 +169,9 @@ function main() {
         by_canonical_status: histManifest.data.counts.by_canonical_status,
         by_archaeological_status: histManifest.data.counts.by_archaeological_status,
       },
+      quote_verifier: {
+        misattributions_count: misattributions.data.entries.length,
+      },
     },
     ontology: {
       canonical: ontCanonical.data.concepts,
@@ -180,14 +184,15 @@ function main() {
       samsara_threads: jatThreads.data.threads,
     },
     historical_places: histPlaces.data.places,
+    misattributions: misattributions.data.entries,
   };
 
   const snapshotText = JSON.stringify(snapshot) + '\n';
   const snapshotSha = crypto.createHash('sha256').update(snapshotText, 'utf8').digest('hex');
 
   const manifest = {
-    schema_version: 2,
-    package_version: '0.2.0',
+    schema_version: 3,
+    package_version: '0.3.0',
     inputs: {
       ontology_manifest_sha256: ontManifest.sha256,
       tipitaka_queue_sha256: tipQueue.sha256,
@@ -199,6 +204,7 @@ function main() {
       jataka_report_sha256: jatReport.sha256,
       historical_places_sha256: histPlaces.sha256,
       historical_manifest_sha256: histManifest.sha256,
+      misattributions_sha256: misattributions.sha256,
     },
     snapshot: {
       file: 'snapshot.json',

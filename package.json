@@ -1,6 +1,6 @@
 {
   "name": "@dhamma-atlas/research-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Unified read-only Model Context Protocol (MCP) stdio & Streamable HTTP gateway spanning Dhamma Ontology, Tipiṭaka Cosmos, Jātaka Cosmos, and Buddhist Historical Atlas.",

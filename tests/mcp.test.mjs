@@ -10,9 +10,9 @@ import { createHttpServer } from '../src/http-server.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-test('v0.2 snapshot manifest SHA-256 verifies all 4 pillars and strictly excludes private Waharaka data', () => {
+test('v0.3 snapshot manifest SHA-256 verifies all 4 pillars + quote verifier and strictly excludes private Waharaka data', () => {
   const { manifest, snapshot } = loadVerifiedSnapshot();
-  assert.equal(manifest.package_version, '0.2.0');
+  assert.equal(manifest.package_version, '0.3.0');
   assert.match(manifest.snapshot.sha256, /^[0-9a-f]{64}$/);
   assert.equal(snapshot.corpora.ontology.canonical_count, 203);
   assert.equal(snapshot.corpora.ontology.contextual_count, 82);
@@ -20,6 +20,7 @@ test('v0.2 snapshot manifest SHA-256 verifies all 4 pillars and strictly exclude
   assert.equal(snapshot.corpora.jataka.verified_stories, 30);
   assert.equal(snapshot.corpora.jataka.samsara_stops, 48);
   assert.equal(snapshot.corpora.historical_atlas.total_places, 12);
+  assert.ok(snapshot.corpora.quote_verifier.misattributions_count >= 10);
 
   const rawText = fs.readFileSync(path.join(ROOT, 'data/snapshot.json'), 'utf8');
   assert.doesNotMatch(rawText, /raw-sermons|cd_track|Waharaka-study/i);
@@ -64,6 +65,23 @@ test('all 8 read-only tools return grounded, bounded results with explicit scope
   const kapila = engine.callTool('get_historical_place', { place_id: 'kapilavatthu' });
   assert.equal(kapila.place.archaeological_horizon.status, 'debated');
   assert.equal(kapila.place.canonical_attestation.status, 'attested_in_canon');
+
+  const urnRes = engine.callTool('resolve_urn', { urn: 'dhamma:place/uruvela' });
+  assert.equal(urnRes.kind, 'place');
+  assert.equal(urnRes.url, 'https://dhamma-atlas-historical.web.app/?place=uruvela');
+
+  const cited = engine.callTool('cite', { urn: 'dhamma:jataka/ja28', format: 'all' });
+  assert.match(cited.citations.bibtex, /@misc\{dhammaatlas_jataka_ja28/);
+  assert.match(cited.citations.ris, /TY  - ELEC/);
+  assert.equal(cited.citations.csl_json.id, 'dhammaatlas_jataka_ja28');
+
+  const vq = engine.callTool('verify_quote', {
+    text: 'Holding on to anger is like drinking poison and expecting the other person to die.',
+    alleged_citation: 'dhamma:concept/kodha',
+  });
+  assert.equal(vq.quote_verdict, 'fake_unattested');
+  assert.equal(vq.citation_check.verified, true);
+  assert.ok(vq.detected_canonical_concepts.some((c) => c.id === 'kodha'));
 });
 
 test('empty concept search discloses indexed coverage rather than implying doctrinal absence', () => {
@@ -120,8 +138,8 @@ test('end-to-end stdio JSON-RPC MCP server handles initialize, tools/list (8 too
 
   await done;
 
-  assert.equal(responses[0].result.serverInfo.version, '0.2.0');
-  assert.equal(responses[1].result.tools.length, 8);
+  assert.equal(responses[0].result.serverInfo.version, '0.3.0');
+  assert.equal(responses[1].result.tools.length, 11);
   for (const tool of responses[1].result.tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.destructiveHint, false);
@@ -142,7 +160,7 @@ test('end-to-end Streamable HTTP MCP server handles healthz, POST /mcp, notifica
     assert.equal(health.status, 200);
     const healthJson = await health.json();
     assert.equal(healthJson.ok, true);
-    assert.equal(healthJson.tool_count, 8);
+    assert.equal(healthJson.tool_count, 11);
 
     const getMcp = await fetch(`${base}/mcp`);
     assert.equal(getMcp.status, 405);

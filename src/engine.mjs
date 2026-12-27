@@ -421,6 +421,222 @@ export function createResearchEngine(dataDir = DEFAULT_DATA_DIR) {
     });
   }
 
+  function parseUrn(urnRaw) {
+    const cleaned = requireQuery(urnRaw, 'urn');
+    const m = cleaned.match(/^dhamma:(concept|jataka|place)\/([a-z0-9_]+)$/i);
+    if (!m) {
+      throw new Error(
+        `Invalid URN "${cleaned}". Expected dhamma:concept/<id>, dhamma:jataka/<id>, or dhamma:place/<id>.`
+      );
+    }
+    return { kind: m[1].toLowerCase(), id: m[2].toLowerCase() };
+  }
+
+  function resolve_urn(args = {}) {
+    const { kind, id } = parseUrn(args.urn);
+    if (kind === 'concept') {
+      const profile = get_concept_profile({ concept_id: id, include_contextual: true });
+      return bounded({
+        urn: `dhamma:concept/${id}`,
+        kind: 'concept',
+        url: profile.explorer_url,
+        data: profile,
+      });
+    }
+    if (kind === 'jataka') {
+      const story = get_jataka_story({ story_id: id });
+      return bounded({
+        urn: `dhamma:jataka/${id}`,
+        kind: 'jataka',
+        url: story.story?.live_url ?? 'https://dhamma-atlas-jataka.web.app/#library',
+        data: story,
+      });
+    }
+    const place = get_historical_place({ place_id: id });
+    return bounded({
+      urn: `dhamma:place/${id}`,
+      kind: 'place',
+      url: `https://dhamma-atlas-historical.web.app/?place=${id}`,
+      data: place,
+    });
+  }
+
+  function cite(args = {}) {
+    const { kind, id } = parseUrn(args.urn);
+    const format = args.format ? requireQuery(args.format, 'format').toLowerCase() : 'all';
+    if (!['all', 'plain', 'bibtex', 'ris', 'csl_json'].includes(format)) {
+      throw new Error('format must be one of: all, plain, bibtex, ris, csl_json.');
+    }
+
+    let title;
+    let container;
+    let url;
+    let license;
+    let note;
+
+    if (kind === 'concept') {
+      const c = snapshot.ontology.canonical[id] ?? snapshot.ontology.contextual[id];
+      if (!c) throw new Error(`Concept "${id}" not found.`);
+      title = `${c.names.en} (${c.names.pi} / ${c.names.si})`;
+      container = 'DhammaAtlas Tipiṭaka Cosmos';
+      url = `https://dhamma-atlas-tipitaka.web.app/?node=${id}`;
+      license = 'Quote-free graph metadata; primary BJT source linked at Tipitaka.lk.';
+      note = `URN: dhamma:concept/${id}; Tier: ${c.tier}`;
+    } else if (kind === 'jataka') {
+      const s = snapshot.jataka.stories[id];
+      if (!s) throw new Error(`Verified Jātaka story "${id}" not found.`);
+      title = `${s.title.en} (${s.title.pi} / ${s.title.si})`;
+      container = 'DhammaAtlas Jātaka Cosmos';
+      url = s.live_url;
+      license = 'Canonical Pāli (SuttaCentral Bilara CC0-1.0); 1895 Chalmers/Cowell commentary public domain.';
+      note = `URN: dhamma:jataka/${id}; Sinhala Catalogue #${String(s.sinhala_number).padStart(3, '0')}`;
+    } else {
+      const p = (snapshot.historical_places ?? []).find((x) => x.id === id);
+      if (!p) throw new Error(`Historical place "${id}" not found.`);
+      title = `${p.names.en} (${p.names.pi_latn} / ${p.names.si})`;
+      container = 'DhammaAtlas Buddhist Historical Atlas';
+      url = `https://dhamma-atlas-historical.web.app/?place=${id}`;
+      license = 'Open quote-free gazetteer metadata (DhammaAtlas).';
+      note = `URN: dhamma:place/${id}; Archaeological status: ${p.archaeological_horizon.status}`;
+    }
+
+    const citeKey = `dhammaatlas_${kind}_${id}`;
+    const year = '2026';
+    const plain = `DhammaAtlas (${year}). "${title}." ${container}. URN: dhamma:${kind}/${id}. ${url}`;
+    const bibtex = `@misc{${citeKey},\n  author = {{DhammaAtlas}},\n  title = {${title}},\n  howpublished = {${container}},\n  year = {${year}},\n  url = {${url}},\n  note = {${note}}\n}`;
+    const ris = [
+      'TY  - ELEC',
+      `AU  - DhammaAtlas`,
+      `TI  - ${title}`,
+      `T2  - ${container}`,
+      `PY  - ${year}`,
+      `UR  - ${url}`,
+      `N1  - ${note}`,
+      'ER  -',
+    ].join('\n');
+    const csl_json = {
+      id: citeKey,
+      type: 'webpage',
+      title,
+      'container-title': container,
+      author: [{ literal: 'DhammaAtlas' }],
+      issued: { 'date-parts': [[2026]] },
+      URL: url,
+      note,
+    };
+
+    const citations =
+      format === 'all'
+        ? { plain, bibtex, ris, csl_json }
+        : { [format]: { plain, bibtex, ris, csl_json }[format] };
+
+    return bounded({
+      urn: `dhamma:${kind}/${id}`,
+      url,
+      license,
+      citations,
+    });
+  }
+
+  function verify_quote(args = {}) {
+    if (typeof args.text !== 'string' || !args.text.trim() || args.text.trim().length > 2000) {
+      throw new Error('text must be a non-empty string (max 2000 characters).');
+    }
+    const raw = args.text.trim();
+    const norm = fold(raw).replace(/[^a-z0-9\u0d80-\u0dff\s]/gi, ' ').replace(/\s+/g, ' ').trim();
+    const rawNfc = raw.normalize('NFC').toLowerCase();
+
+    // Question 1: Check curated misattributions / distorted paraphrases
+    const misattributionMatches = (snapshot.misattributions ?? [])
+      .filter((entry) =>
+        entry.patterns.some((pat) => {
+          const pf = fold(pat).replace(/[^a-z0-9\u0d80-\u0dff\s]/gi, ' ').replace(/\s+/g, ' ').trim();
+          return norm.includes(pf);
+        })
+      )
+      .map((e) => ({
+        id: e.id,
+        status: e.status,
+        actual_origin_en: e.actual_origin_en,
+        actual_origin_si: e.actual_origin_si,
+        closest_canonical: e.closest_canonical,
+      }));
+
+    // Scan canonical concepts in the text
+    const detectedConcepts = [];
+    for (const c of Object.values(snapshot.ontology.canonical)) {
+      const terms = [c.names.en, c.names.si, c.names.pi, ...(c.romanized_aliases ?? [])].filter(
+        (s) => s && s.length >= 3
+      );
+      let matched = false;
+      for (const term of terms) {
+        const tf = fold(term).replace(/[^a-z0-9\u0d80-\u0dff\s]/gi, ' ').replace(/\s+/g, ' ').trim();
+        if (tf.length >= 4 && new RegExp(`(^|\\s)${tf.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(norm)) {
+          matched = true;
+          break;
+        }
+        if (/[\u0d80-\u0dff]/.test(term) && rawNfc.includes(term.normalize('NFC').toLowerCase())) {
+          matched = true;
+          break;
+        }
+      }
+      if (matched) {
+        detectedConcepts.push({
+          id: c.id,
+          urn: `dhamma:concept/${c.id}`,
+          names: c.names,
+          explorer_url: `https://dhamma-atlas-tipitaka.web.app/?node=${c.id}`,
+        });
+      }
+    }
+
+    // Question 2: Check alleged citation independently if provided
+    let citationCheck = null;
+    if (args.alleged_citation && String(args.alleged_citation).trim()) {
+      const cit = String(args.alleged_citation).trim();
+      try {
+        const resolved = resolve_urn({ urn: cit });
+        citationCheck = { alleged: cit, verified: true, urn: resolved.urn, url: resolved.url };
+      } catch {
+        const lower = cit.toLowerCase();
+        if (snapshot.jataka.stories[lower]) {
+          citationCheck = {
+            alleged: cit,
+            verified: true,
+            urn: `dhamma:jataka/${lower}`,
+            url: snapshot.jataka.stories[lower].live_url,
+          };
+        } else if (snapshot.ontology.canonical[lower]) {
+          citationCheck = {
+            alleged: cit,
+            verified: true,
+            urn: `dhamma:concept/${lower}`,
+            url: `https://dhamma-atlas-tipitaka.web.app/?node=${lower}`,
+          };
+        } else {
+          citationCheck = {
+            alleged: cit,
+            verified: false,
+            note: 'Citation was not resolved in the indexed DhammaAtlas snapshot. Verify directly on Tipitaka.lk or SuttaCentral.',
+          };
+        }
+      }
+    }
+
+    const quoteVerdict = misattributionMatches.length
+      ? misattributionMatches[0].status
+      : 'unverified_against_quote_free_index';
+
+    return bounded({
+      quote_verdict: quoteVerdict,
+      misattribution_matches: misattributionMatches,
+      detected_canonical_concepts: detectedConcepts.slice(0, 15),
+      citation_check: citationCheck,
+      scope_note:
+        'DhammaAtlas public snapshots are quote-free: misattribution checks catch documented viral fake/paraphrased Buddha quotes, while verbatim verification of other passages requires inspecting the pinned primary source at Tipitaka.lk or SuttaCentral.',
+    });
+  }
+
   const TOOLS = [
     {
       name: 'corpus_overview',
@@ -537,6 +753,50 @@ export function createResearchEngine(dataDir = DEFAULT_DATA_DIR) {
         additionalProperties: false,
       },
       handler: get_historical_place,
+    },
+    {
+      name: 'resolve_urn',
+      description:
+        'Resolve a stable DhammaAtlas URN (dhamma:concept/<id>, dhamma:jataka/<id>, or dhamma:place/<id>) to its verified record and live explorer URL.',
+      inputSchema: {
+        type: 'object',
+        required: ['urn'],
+        properties: {
+          urn: { type: 'string', minLength: 1, maxLength: 120 },
+        },
+        additionalProperties: false,
+      },
+      handler: resolve_urn,
+    },
+    {
+      name: 'cite',
+      description:
+        'Generate paste-ready scholarly citations (Plain/APA, BibTeX, RIS, CSL-JSON) with licence and URN metadata for any verified DhammaAtlas URN.',
+      inputSchema: {
+        type: 'object',
+        required: ['urn'],
+        properties: {
+          urn: { type: 'string', minLength: 1, maxLength: 120 },
+          format: { type: 'string', enum: ['all', 'plain', 'bibtex', 'ris', 'csl_json'], default: 'all' },
+        },
+        additionalProperties: false,
+      },
+      handler: cite,
+    },
+    {
+      name: 'verify_quote',
+      description:
+        'Check a pasted quote or passage against the curated misattributed/paraphrased Buddha quotes ledger, scan for attested canonical concepts (Pāli/Sinhala/English), and independently verify an optional alleged citation.',
+      inputSchema: {
+        type: 'object',
+        required: ['text'],
+        properties: {
+          text: { type: 'string', minLength: 1, maxLength: 2000 },
+          alleged_citation: { type: 'string', maxLength: 120 },
+        },
+        additionalProperties: false,
+      },
+      handler: verify_quote,
     },
   ];
 

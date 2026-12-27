@@ -1,6 +1,6 @@
 # Dhamma Research MCP (`@dhamma-atlas/research-mcp`)
 
-> **Status:** Active v0.2 (Private) · Zero-dependency read-only stdio & Streamable HTTP MCP gateway
+> **Status:** Active v0.3 (Private) · Zero-dependency read-only stdio & Streamable HTTP MCP gateway (11 tools + reusable AI Skill)
 
 A unified, read-only **Model Context Protocol (MCP)** server spanning all four public/shared **DhammaAtlas** research pillars in one verified, quote-free snapshot:
 
@@ -9,7 +9,7 @@ A unified, read-only **Model Context Protocol (MCP)** server spanning all four p
 - **Jātaka Cosmos (v76):** 550-title Sinhala catalogue crosswalk, 30 verified illustrated stories with SHA-256 source pins, commentary-scoped character appearances, and 48 Saṃsāra Thread stops.
 - **Buddhist Historical Atlas (v0.1):** 12 evidence-tiered classical South Asian sites (9 Majjhimadesa + 3 Ancient Sri Lanka) keeping canonical attestations, chronicle traditions, and archaeological status visibly separated.
 
-## Supported Read-Only Tools (8)
+## Supported Read-Only Tools (11)
 
 All tools are annotated `readOnlyHint: true`, bounded to 64 KiB per response, and explicitly declare indexed corpus boundaries:
 
@@ -23,6 +23,13 @@ All tools are annotated `readOnlyHint: true`, bounded to 64 KiB per response, an
 | `trace_jataka_character` | Traditional commentary appearances and Saṃsāra Thread stops with paragraph-pinned locators. |
 | `search_historical_places` | Search the 12-site Historical Atlas pilot gazetteer by name, locality, region, or archaeological status. |
 | `get_historical_place` | Full 3-layer evidence dossier (canon, chronicle, archaeology, approximate coordinates, explorer links) for a site ID. |
+| `resolve_urn` | Resolve any stable `dhamma:` URN (`dhamma:concept/<id>`, `dhamma:jataka/<id>`, `dhamma:place/<id>`) to verified metadata and live URL. |
+| `cite` | Generate paste-ready scholarly citations (**Plain**, **BibTeX**, **RIS**, **CSL-JSON**) with licence and URN metadata. |
+| `verify_quote` | Check pasted text against the curated misattributed/paraphrased Buddha quotes ledger, scan for canonical concepts, and verify an optional alleged citation. |
+
+## Reusable Grounded AI Skill
+
+Drop [`skills/dhamma-atlas-research/SKILL.md`](skills/dhamma-atlas-research/SKILL.md) into Claude Code, Codex, Antigravity, or Cursor to enforce anti-hallucination citation rules and 3-layer evidence separation across every Buddhist query.
 
 ## Strict Guardrails
 
