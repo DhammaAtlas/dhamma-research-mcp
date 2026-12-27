@@ -373,7 +373,7 @@ export function createResearchEngineFromData(snapshot, manifest) {
     const archFilter = args.archaeological_status
       ? requireQuery(args.archaeological_status, 'archaeological_status').toLowerCase()
       : '';
-    const limit = clampLimit(args.limit, 24, 50);
+    const limit = clampLimit(args.limit, 30, 50);
     const qFold = fold(q);
     const qLower = q.normalize('NFC').toLowerCase();
 
@@ -428,7 +428,7 @@ export function createResearchEngineFromData(snapshot, manifest) {
       total_matches: hits.length,
       results,
       scope_note:
-        `Gazetteer covers ${places.length} classical South Asian Buddhist sites across Majjhimadesa, Gandhāra, and Ancient Sri Lanka, separating canonical attestations, chronicle traditions, and archaeological status. Coordinates are approximate modern reference points.`,
+        `Gazetteer covers ${places.length} classical South & Southeast Asian Theravāda sites across Majjhimadesa, Gandhāra, Ancient Sri Lanka, and Southeast Asia, separating canonical attestations, chronicle traditions, and archaeological status. Coordinates are approximate modern reference points.`,
     });
   }
 
@@ -811,17 +811,17 @@ export function createResearchEngineFromData(snapshot, manifest) {
     {
       name: 'search_historical_places',
       description:
-        'Search the 24-site evidence-tiered Buddhist Historical Atlas gazetteer across Majjhimadesa, Gandhāra, and Ancient Sri Lanka by name, locality, region, or archaeological status.',
+        'Search the 30-site evidence-tiered Buddhist Historical Atlas gazetteer across Majjhimadesa, Gandhāra, Ancient Sri Lanka, and Southeast Asia by name, locality, region, or archaeological status.',
       inputSchema: {
         type: 'object',
         properties: {
           query: { type: 'string', maxLength: 120 },
-          region: { type: 'string', enum: ['majjhimadesa', 'sri_lanka', 'gandhara_northwest'] },
+          region: { type: 'string', enum: ['majjhimadesa', 'sri_lanka', 'gandhara_northwest', 'southeast_asia'] },
           archaeological_status: {
             type: 'string',
             enum: ['archaeologically_attested', 'traditional_identification', 'debated'],
           },
-          limit: { type: 'integer', minimum: 1, maximum: 50, default: 24 },
+          limit: { type: 'integer', minimum: 1, maximum: 50, default: 30 },
         },
         additionalProperties: false,
       },

@@ -4,7 +4,7 @@
  */
 export const SERVER_INFO = {
   name: 'dhamma-research-mcp',
-  version: '0.4.0',
+  version: '0.4.1',
 };
 export const PROTOCOL_VERSION = '2024-11-05';
 
