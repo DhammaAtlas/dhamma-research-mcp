@@ -13,9 +13,9 @@ const ROOT = path.resolve(__dirname, '..');
 
 test('v0.3 snapshot manifest SHA-256 verifies all 4 pillars + quote verifier and strictly excludes private Waharaka data', () => {
   const { manifest, snapshot } = loadVerifiedSnapshot();
-  assert.equal(manifest.package_version, '0.3.1');
+  assert.equal(manifest.package_version, '0.4.0');
   assert.match(manifest.snapshot.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(snapshot.corpora.ontology.canonical_count, 203);
+  assert.equal(snapshot.corpora.ontology.canonical_count, 214);
   assert.equal(snapshot.corpora.ontology.contextual_count, 82);
   assert.equal(snapshot.corpora.jataka.catalogue_titles, 550);
   assert.equal(snapshot.corpora.jataka.verified_stories, 30);
@@ -77,6 +77,10 @@ test('all 8 read-only tools return grounded, bounded results with explicit scope
   const urnRes = engine.callTool('resolve_urn', { urn: 'dhamma:place/uruvela' });
   assert.equal(urnRes.kind, 'place');
   assert.equal(urnRes.url, 'https://dhamma-atlas-historical.web.app/?place=uruvela');
+
+  const suttaUrn = engine.callTool('resolve_urn', { urn: 'dhamma:tipitaka/an3.65' });
+  assert.equal(suttaUrn.kind, 'tipitaka');
+  assert.equal(suttaUrn.url, 'https://suttacentral.net/an3.65');
 
   const cited = engine.callTool('cite', { urn: 'dhamma:jataka/ja28', format: 'all' });
   assert.match(cited.citations.bibtex, /@misc\{dhammaatlas_jataka_ja28/);
@@ -146,7 +150,7 @@ test('end-to-end stdio JSON-RPC MCP server handles initialize, tools/list (8 too
 
   await done;
 
-  assert.equal(responses[0].result.serverInfo.version, '0.3.1');
+  assert.equal(responses[0].result.serverInfo.version, '0.4.0');
   assert.equal(responses[1].result.tools.length, 11);
   for (const tool of responses[1].result.tools) {
     assert.equal(tool.annotations.readOnlyHint, true);

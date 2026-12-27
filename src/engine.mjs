@@ -452,12 +452,42 @@ export function createResearchEngineFromData(snapshot, manifest) {
     });
   }
 
+  const DHP_VAGGAS = [
+    [1, 20], [21, 32], [33, 43], [44, 59], [60, 75], [76, 89], [90, 99],
+    [100, 115], [116, 128], [129, 145], [146, 156], [157, 166], [167, 178],
+    [179, 196], [197, 208], [209, 220], [221, 234], [235, 255], [256, 272],
+    [273, 289], [290, 305], [306, 319], [320, 333], [334, 359], [360, 382], [383, 423],
+  ];
+
+  function parseSuttaUid(raw) {
+    const m = String(raw ?? '').trim().match(/^(dn|mn|sn|an|ud|snp|iti|kp|dhp|thag|thig)(\d+)(?:\.(\d+))?$/i);
+    if (!m) return null;
+    const p = m[1].toLowerCase();
+    const a = Number(m[2]);
+    const b = m[3] ? Number(m[3]) : null;
+    if (p === 'dn' && a >= 1 && a <= 34 && !b) return { uid: `dn${a}`, scSlug: `dn${a}`, title: `Dīgha Nikāya ${a}` };
+    if (p === 'mn' && a >= 1 && a <= 152 && !b) return { uid: `mn${a}`, scSlug: `mn${a}`, title: `Majjhima Nikāya ${a}` };
+    if (p === 'sn' && a >= 1 && a <= 56 && b && b <= 999) return { uid: `sn${a}.${b}`, scSlug: `sn${a}.${b}`, title: `Saṃyutta Nikāya ${a}.${b}` };
+    if (p === 'an' && a >= 1 && a <= 11 && b && b <= 999) return { uid: `an${a}.${b}`, scSlug: `an${a}.${b}`, title: `Aṅguttara Nikāya ${a}.${b}` };
+    if (p === 'ud' && a >= 1 && a <= 8 && b && b <= 10) return { uid: `ud${a}.${b}`, scSlug: `ud${a}.${b}`, title: `Udāna ${a}.${b}` };
+    if (p === 'snp' && a >= 1 && a <= 5 && b && b <= 30) return { uid: `snp${a}.${b}`, scSlug: `snp${a}.${b}`, title: `Sutta Nipāta ${a}.${b}` };
+    if (p === 'iti' && a >= 1 && a <= 112 && !b) return { uid: `iti${a}`, scSlug: `iti${a}`, title: `Itivuttaka ${a}` };
+    if (p === 'kp' && a >= 1 && a <= 9 && !b) return { uid: `kp${a}`, scSlug: `kp${a}`, title: `Khuddakapāṭha ${a}` };
+    if (p === 'thag' && a >= 1 && a <= 21 && b && b <= 120) return { uid: `thag${a}.${b}`, scSlug: `thag${a}.${b}`, title: `Theragāthā ${a}.${b}` };
+    if (p === 'thig' && a >= 1 && a <= 16 && b && b <= 50) return { uid: `thig${a}.${b}`, scSlug: `thig${a}.${b}`, title: `Therīgāthā ${a}.${b}` };
+    if (p === 'dhp' && a >= 1 && a <= 423 && !b) {
+      const v = DHP_VAGGAS.find(([lo, hi]) => a >= lo && a <= hi);
+      if (v) return { uid: `dhp${a}`, scSlug: `dhp${v[0]}-${v[1]}`, title: `Dhammapada Verse ${a} (vv. ${v[0]}–${v[1]})` };
+    }
+    return null;
+  }
+
   function parseUrn(urnRaw) {
     const cleaned = requireQuery(urnRaw, 'urn');
-    const m = cleaned.match(/^dhamma:(concept|jataka|place)\/([a-z0-9_]+)$/i);
+    const m = cleaned.match(/^dhamma:(concept|jataka|place|tipitaka)\/([a-z0-9_.]+)$/i);
     if (!m) {
       throw new Error(
-        `Invalid URN "${cleaned}". Expected dhamma:concept/<id>, dhamma:jataka/<id>, or dhamma:place/<id>.`
+        `Invalid URN "${cleaned}". Expected dhamma:concept/<id>, dhamma:jataka/<id>, dhamma:place/<id>, or dhamma:tipitaka/<sutta_uid>.`
       );
     }
     return { kind: m[1].toLowerCase(), id: m[2].toLowerCase() };
@@ -465,6 +495,24 @@ export function createResearchEngineFromData(snapshot, manifest) {
 
   function resolve_urn(args = {}) {
     const { kind, id } = parseUrn(args.urn);
+    if (kind === 'tipitaka') {
+      const sutta = parseSuttaUid(id);
+      if (!sutta) {
+        throw new Error(`Unsupported Tipiṭaka sutta reference "${id}". Try e.g. dhamma:tipitaka/mn10, dn16, sn56.11, an3.65, ud1.1, dhp1.`);
+      }
+      const scUrl = `https://suttacentral.net/${sutta.scSlug}`;
+      return bounded({
+        urn: `dhamma:tipitaka/${sutta.uid}`,
+        kind: 'tipitaka',
+        title: sutta.title,
+        url: scUrl,
+        primary_sources: {
+          suttacentral: scUrl,
+          tipitaka_lk: 'https://tipitaka.lk/',
+        },
+        scope_note: 'Direct canonical UID reference. Inspect the linked primary edition for verbatim Pāli text.',
+      });
+    }
     if (kind === 'concept') {
       const profile = get_concept_profile({ concept_id: id, include_contextual: true });
       return bounded({
@@ -505,7 +553,15 @@ export function createResearchEngineFromData(snapshot, manifest) {
     let license;
     let note;
 
-    if (kind === 'concept') {
+    if (kind === 'tipitaka') {
+      const sutta = parseSuttaUid(id);
+      if (!sutta) throw new Error(`Unsupported Tipiṭaka sutta reference "${id}".`);
+      title = sutta.title;
+      container = 'Pāli Tipiṭaka (SuttaCentral / Buddha Jayanthi Tipiṭaka)';
+      url = `https://suttacentral.net/${sutta.scSlug}`;
+      license = 'Primary Pāli text on SuttaCentral (Bilara CC0-1.0) and Buddha Jayanthi Edition at Tipitaka.lk.';
+      note = `URN: dhamma:tipitaka/${sutta.uid}`;
+    } else if (kind === 'concept') {
       const c = snapshot.ontology.canonical[id] ?? snapshot.ontology.contextual[id];
       if (!c) throw new Error(`Concept "${id}" not found.`);
       title = `${c.names.en} (${c.names.pi} / ${c.names.si})`;
