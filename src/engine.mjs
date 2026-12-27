@@ -46,10 +46,13 @@ export function loadVerifiedSnapshot(dataDir = DEFAULT_DATA_DIR) {
 
 export function createResearchEngine(dataDir = DEFAULT_DATA_DIR) {
   const { manifest, snapshot } = loadVerifiedSnapshot(dataDir);
+  return createResearchEngineFromData(snapshot, manifest);
+}
 
+export function createResearchEngineFromData(snapshot, manifest) {
   function bounded(obj) {
     const text = JSON.stringify(obj);
-    if (Buffer.byteLength(text, 'utf8') > MAX_RESPONSE_BYTES) {
+    if (new TextEncoder().encode(text).byteLength > MAX_RESPONSE_BYTES) {
       throw new Error('Result exceeds 64 KiB ceiling; narrow your query or reduce limit.');
     }
     return obj;

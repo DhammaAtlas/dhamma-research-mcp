@@ -16,7 +16,8 @@
     ".": "./src/engine.mjs",
     "./protocol": "./src/protocol.mjs",
     "./server": "./src/server.mjs",
-    "./http": "./src/http-server.mjs"
+    "./http": "./src/http-server.mjs",
+    "./worker": "./src/worker.mjs"
   },
   "scripts": {
     "build": "node scripts/build-snapshot.mjs --local",

@@ -6,6 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createResearchEngine, loadVerifiedSnapshot } from '../src/engine.mjs';
 import { createHttpServer } from '../src/http-server.mjs';
+import worker from '../src/worker.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -191,4 +192,31 @@ test('end-to-end Streamable HTTP MCP server handles healthz, POST /mcp, notifica
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('Cloudflare Worker Web Fetch adapter serves /healthz and POST /api/mcp cleanly', async () => {
+  const hRes = await worker.fetch(new Request('https://mcp.example.com/healthz'));
+  assert.equal(hRes.status, 200);
+  const hJson = await hRes.json();
+  assert.equal(hJson.ok, true);
+  assert.equal(hJson.runtime, 'cloudflare-worker');
+  assert.equal(hJson.tool_count, 11);
+
+  const callRes = await worker.fetch(
+    new Request('https://mcp.example.com/api/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 99,
+        method: 'tools/call',
+        params: { name: 'cite', arguments: { urn: 'dhamma:concept/nibbana', format: 'bibtex' } },
+      }),
+    })
+  );
+  assert.equal(callRes.status, 200);
+  const rpc = await callRes.json();
+  assert.equal(rpc.id, 99);
+  const cited = JSON.parse(rpc.result.content[0].text);
+  assert.match(cited.citations.bibtex, /@misc\{dhammaatlas_concept_nibbana/);
 });
