@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Builds a deterministic, quote-free, SHA-256-verified snapshot combining:
+ * Builds a deterministic, quote-free, SHA-256-verified snapshot combining all 4 public/shared pillars:
  * - dhamma-ontology (203 canonical concepts + 82 contextual phrases)
- * - tipitaka-knowledge-graph (verified cross-text hubs + release counts, quote-free)
+ * - tipitaka-knowledge-graph (198 verified cross-text hubs + release counts, quote-free)
  * - jataka-knowledge-graph (550-title catalogue + 30 verified stories + 48 Saṃsāra Thread stops)
+ * - buddhist-historical-atlas (12 evidence-tiered classical South Asian Buddhist sites)
  *
- * Strictly excludes private corpora (e.g. waharaka-deshana-cosmos).
+ * Strictly excludes private sermon archives (e.g. waharaka-deshana-cosmos).
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -49,6 +50,9 @@ function main() {
   const jatMetrics = readLocalJson('../jataka-knowledge-graph/docs/QUALITY_METRICS.json');
   const jatReport = readLocalJson('../jataka-knowledge-graph/graph/verification_report.json');
 
+  const histPlaces = readLocalJson('../buddhist-historical-atlas/data/places.json');
+  const histManifest = readLocalJson('../buddhist-historical-atlas/data/manifest.json');
+
   // Compact quote-free Tipiṭaka cross-text hub index
   const rawHubs = tipReport.data.research_context?.cross_text_hubs ?? {};
   const tipitakaHubs = {};
@@ -89,7 +93,7 @@ function main() {
     status: verifiedBySinhalaNo.has(row.sinhala_number) ? 'verified_identity' : 'queued_catalogue_slot',
   }));
 
-  // Compact Jātaka 30 verified stories (metadata, pins, characters — no prose duplication)
+  // Compact Jātaka 30 verified stories
   const stories = {};
   for (const s of jatStories.data.stories) {
     stories[s.id] = {
@@ -124,9 +128,9 @@ function main() {
   const jatSiteNum = highestNumberField(jatMetrics.data, 'site_version');
 
   const snapshot = {
-    schema_version: 1,
+    schema_version: 2,
     scope_boundary:
-      'Quote-free public research metadata covering Dhamma Ontology (v0.1), Tipiṭaka Cosmos (13 indexed BJT Khuddaka Nikāya books), and Jātaka Cosmos (550-title catalogue, 30 verified stories). Empty results reflect indexed coverage only, never doctrinal or textual absence. Private archives (such as waharaka-deshana-cosmos) are strictly excluded.',
+      'Quote-free research metadata covering Dhamma Ontology (v0.1), Tipiṭaka Cosmos (13 indexed BJT Khuddaka Nikāya books), Jātaka Cosmos (550-title catalogue, 30 verified stories), and Buddhist Historical Atlas (12 evidence-tiered South Asian pilot sites). Empty results reflect indexed coverage only, never doctrinal or historical absence. Private sermon archives (such as waharaka-deshana-cosmos) are strictly excluded.',
     corpora: {
       ontology: {
         package_version: ontManifest.data.package_version,
@@ -157,6 +161,13 @@ function main() {
         full_english_readers: jatMetrics.data.full_book_audit?.full_english_edition ?? 16,
         modern_sinhala_drafts: jatMetrics.data.full_book_audit?.modern_sinhala_draft_complete ?? 15,
       },
+      historical_atlas: {
+        package_version: histManifest.data.package_version,
+        total_places: histManifest.data.counts.total_places,
+        by_region: histManifest.data.counts.by_region,
+        by_canonical_status: histManifest.data.counts.by_canonical_status,
+        by_archaeological_status: histManifest.data.counts.by_archaeological_status,
+      },
     },
     ontology: {
       canonical: ontCanonical.data.concepts,
@@ -168,14 +179,15 @@ function main() {
       stories,
       samsara_threads: jatThreads.data.threads,
     },
+    historical_places: histPlaces.data.places,
   };
 
   const snapshotText = JSON.stringify(snapshot) + '\n';
   const snapshotSha = crypto.createHash('sha256').update(snapshotText, 'utf8').digest('hex');
 
   const manifest = {
-    schema_version: 1,
-    package_version: '0.1.0',
+    schema_version: 2,
+    package_version: '0.2.0',
     inputs: {
       ontology_manifest_sha256: ontManifest.sha256,
       tipitaka_queue_sha256: tipQueue.sha256,
@@ -185,6 +197,8 @@ function main() {
       jataka_catalogue_sha256: jatCatalogue.sha256,
       jataka_metrics_sha256: jatMetrics.sha256,
       jataka_report_sha256: jatReport.sha256,
+      historical_places_sha256: histPlaces.sha256,
+      historical_manifest_sha256: histManifest.sha256,
     },
     snapshot: {
       file: 'snapshot.json',
@@ -198,10 +212,11 @@ function main() {
   fs.writeFileSync(path.join(DATA_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   console.log(
-    `Built data/snapshot.json (${manifest.snapshot.bytes} bytes, sha256=${snapshotSha.slice(0, 12)}...): ` +
+    `Built v0.2 data/snapshot.json (${manifest.snapshot.bytes} bytes, sha256=${snapshotSha.slice(0, 12)}...): ` +
       `${snapshot.corpora.ontology.canonical_count} canonical concepts, ` +
       `${snapshot.corpora.tipitaka.cross_text_hubs} Tipiṭaka hubs, ` +
-      `${snapshot.corpora.jataka.catalogue_titles} Jātaka catalogue slots (${snapshot.corpora.jataka.verified_stories} verified).`
+      `${snapshot.corpora.jataka.catalogue_titles} Jātaka slots (${snapshot.corpora.jataka.verified_stories} verified), ` +
+      `${snapshot.corpora.historical_atlas.total_places} historical sites.`
   );
 }
 

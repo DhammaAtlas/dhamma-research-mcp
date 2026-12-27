@@ -341,6 +341,86 @@ export function createResearchEngine(dataDir = DEFAULT_DATA_DIR) {
     });
   }
 
+  function search_historical_places(args = {}) {
+    const q = args.query ? requireQuery(args.query, 'query') : '';
+    const regionFilter = args.region ? requireQuery(args.region, 'region').toLowerCase() : '';
+    const archFilter = args.archaeological_status
+      ? requireQuery(args.archaeological_status, 'archaeological_status').toLowerCase()
+      : '';
+    const limit = clampLimit(args.limit, 12, 50);
+    const qFold = fold(q);
+    const qLower = q.normalize('NFC').toLowerCase();
+
+    const places = snapshot.historical_places ?? [];
+    const hits = [];
+    for (const p of places) {
+      if (regionFilter && p.region !== regionFilter) continue;
+      if (archFilter && p.archaeological_horizon.status !== archFilter) continue;
+
+      let score = q ? 0 : 10;
+      if (q) {
+        const fields = [
+          p.id,
+          p.region,
+          p.names.en,
+          p.names.pi,
+          p.names.pi_latn,
+          p.names.si,
+          p.modern_locality.en,
+          p.modern_locality.si,
+        ];
+        for (const f of fields) {
+          const fl = String(f).normalize('NFC').toLowerCase();
+          const ff = fold(f);
+          if (fl === qLower || ff === qFold) score = Math.max(score, 100);
+          else if (fl.startsWith(qLower) || ff.startsWith(qFold)) score = Math.max(score, 65);
+          else if (fl.includes(qLower) || ff.includes(qFold)) score = Math.max(score, 35);
+        }
+      }
+
+      if (score > 0) {
+        hits.push({
+          score,
+          id: p.id,
+          region: p.region,
+          names: p.names,
+          modern_locality: p.modern_locality,
+          coordinates: p.coordinates,
+          canonical_status: p.canonical_attestation.status,
+          archaeological_status: p.archaeological_horizon.status,
+        });
+      }
+    }
+
+    hits.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+    const results = hits.slice(0, limit).map(({ score, ...rest }) => rest);
+
+    return bounded({
+      query: q || null,
+      region: regionFilter || null,
+      archaeological_status: archFilter || null,
+      total_matches: hits.length,
+      results,
+      scope_note:
+        'Pilot gazetteer covers 12 classical South Asian Buddhist sites separating canonical attestations, chronicle traditions, and archaeological status. Coordinates are approximate modern reference points.',
+    });
+  }
+
+  function get_historical_place(args = {}) {
+    const id = requireQuery(args.place_id, 'place_id').toLowerCase();
+    const place = (snapshot.historical_places ?? []).find((p) => p.id === id);
+    if (!place) {
+      throw new Error(
+        `Historical place "${args.place_id}" not found in the 12-site pilot gazetteer. Use search_historical_places to list available IDs.`
+      );
+    }
+    return bounded({
+      place,
+      scope_note:
+        'Early canonical attestations, commentarial/chronicle traditions, and archaeological status are kept strictly separated; coordinates are approximate modern reference points.',
+    });
+  }
+
   const TOOLS = [
     {
       name: 'corpus_overview',
@@ -424,6 +504,39 @@ export function createResearchEngine(dataDir = DEFAULT_DATA_DIR) {
         additionalProperties: false,
       },
       handler: trace_jataka_character,
+    },
+    {
+      name: 'search_historical_places',
+      description:
+        'Search the 12-site evidence-tiered Buddhist Historical Atlas pilot gazetteer across Majjhimadesa and Ancient Sri Lanka by name, locality, region, or archaeological status.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', maxLength: 120 },
+          region: { type: 'string', enum: ['majjhimadesa', 'sri_lanka', 'gandhara_northwest'] },
+          archaeological_status: {
+            type: 'string',
+            enum: ['archaeologically_attested', 'traditional_identification', 'debated'],
+          },
+          limit: { type: 'integer', minimum: 1, maximum: 50, default: 12 },
+        },
+        additionalProperties: false,
+      },
+      handler: search_historical_places,
+    },
+    {
+      name: 'get_historical_place',
+      description:
+        'Return the full 3-layer evidence dossier (canonical attestation, commentarial/chronicle tradition, archaeological status, approximate coordinates, and linked explorers) for a pilot site ID.',
+      inputSchema: {
+        type: 'object',
+        required: ['place_id'],
+        properties: {
+          place_id: { type: 'string', minLength: 1, maxLength: 120 },
+        },
+        additionalProperties: false,
+      },
+      handler: get_historical_place,
     },
   ];
 

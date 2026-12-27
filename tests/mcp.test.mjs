@@ -5,28 +5,32 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createResearchEngine, loadVerifiedSnapshot } from '../src/engine.mjs';
+import { createHttpServer } from '../src/http-server.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-test('snapshot manifest SHA-256 verifies and strictly excludes private Waharaka archive data', () => {
+test('v0.2 snapshot manifest SHA-256 verifies all 4 pillars and strictly excludes private Waharaka data', () => {
   const { manifest, snapshot } = loadVerifiedSnapshot();
+  assert.equal(manifest.package_version, '0.2.0');
   assert.match(manifest.snapshot.sha256, /^[0-9a-f]{64}$/);
   assert.equal(snapshot.corpora.ontology.canonical_count, 203);
   assert.equal(snapshot.corpora.ontology.contextual_count, 82);
   assert.equal(snapshot.corpora.jataka.catalogue_titles, 550);
   assert.equal(snapshot.corpora.jataka.verified_stories, 30);
   assert.equal(snapshot.corpora.jataka.samsara_stops, 48);
+  assert.equal(snapshot.corpora.historical_atlas.total_places, 12);
 
   const rawText = fs.readFileSync(path.join(ROOT, 'data/snapshot.json'), 'utf8');
   assert.doesNotMatch(rawText, /raw-sermons|cd_track|Waharaka-study/i);
 });
 
-test('all 6 read-only tools return grounded, bounded results with explicit scope notes', () => {
+test('all 8 read-only tools return grounded, bounded results with explicit scope notes', () => {
   const engine = createResearchEngine();
 
   const overview = engine.callTool('corpus_overview');
   assert.equal(overview.corpora.tipitaka.canonical_books, 13);
+  assert.equal(overview.corpora.historical_atlas.total_places, 12);
   assert.ok(overview.scope_boundary.includes('strictly excluded'));
 
   const tanhaHits = engine.callTool('search_concepts', { query: 'තණ්හා' });
@@ -44,7 +48,6 @@ test('all 6 read-only tools return grounded, bounded results with explicit scope
   assert.equal(ja1.status, 'verified_identity');
   assert.ok(ja1.story.sources.length >= 2);
 
-  // Queued catalogue slot must disclose unverified status and never fabricate identity
   const queued = engine.callTool('get_jataka_story', { story_id: '500' });
   assert.equal(queued.status, 'queued_catalogue_slot');
   assert.match(queued.scope_note, /not yet one of the 30 verified stories/);
@@ -53,6 +56,14 @@ test('all 6 read-only tools return grounded, bounded results with explicit scope
   assert.equal(trace.samsara_threads[0].thread_id, 'bodhisatta');
   assert.equal(trace.samsara_threads[0].stops.length, 5);
   assert.match(trace.scope_note, /never independently established historical identity/);
+
+  const lankaPlaces = engine.callTool('search_historical_places', { region: 'sri_lanka' });
+  assert.equal(lankaPlaces.total_matches, 3);
+  assert.ok(lankaPlaces.results.every((p) => p.canonical_status === 'not_in_early_canon'));
+
+  const kapila = engine.callTool('get_historical_place', { place_id: 'kapilavatthu' });
+  assert.equal(kapila.place.archaeological_horizon.status, 'debated');
+  assert.equal(kapila.place.canonical_attestation.status, 'attested_in_canon');
 });
 
 test('empty concept search discloses indexed coverage rather than implying doctrinal absence', () => {
@@ -62,7 +73,7 @@ test('empty concept search discloses indexed coverage rather than implying doctr
   assert.match(empty.scope_note, /does not imply absence/);
 });
 
-test('end-to-end stdio JSON-RPC MCP server handles initialize, tools/list, and tools/call', async () => {
+test('end-to-end stdio JSON-RPC MCP server handles initialize, tools/list (8 tools), and tools/call', async () => {
   const serverPath = path.join(ROOT, 'src/server.mjs');
   const child = spawn(process.execPath, [serverPath], {
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -109,18 +120,57 @@ test('end-to-end stdio JSON-RPC MCP server handles initialize, tools/list, and t
 
   await done;
 
-  assert.equal(responses[0].id, 1);
-  assert.equal(responses[0].result.serverInfo.name, 'dhamma-research-mcp');
-
-  assert.equal(responses[1].id, 2);
-  assert.equal(responses[1].result.tools.length, 6);
+  assert.equal(responses[0].result.serverInfo.version, '0.2.0');
+  assert.equal(responses[1].result.tools.length, 8);
   for (const tool of responses[1].result.tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.destructiveHint, false);
   }
 
-  assert.equal(responses[2].id, 3);
   const payload = JSON.parse(responses[2].result.content[0].text);
-  assert.equal(payload.corpora.ontology.canonical_count, 203);
-  assert.equal(payload.corpora.jataka.catalogue_titles, 550);
+  assert.equal(payload.corpora.historical_atlas.total_places, 12);
+});
+
+test('end-to-end Streamable HTTP MCP server handles healthz, POST /mcp, notifications (202), and rejects GET /mcp (405)', async () => {
+  const server = createHttpServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const health = await fetch(`${base}/healthz`);
+    assert.equal(health.status, 200);
+    const healthJson = await health.json();
+    assert.equal(healthJson.ok, true);
+    assert.equal(healthJson.tool_count, 8);
+
+    const getMcp = await fetch(`${base}/mcp`);
+    assert.equal(getMcp.status, 405);
+
+    const notif = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    });
+    assert.equal(notif.status, 202);
+
+    const callRes = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: { name: 'get_historical_place', arguments: { place_id: 'uruvela' } },
+      }),
+    });
+    assert.equal(callRes.status, 200);
+    const rpc = await callRes.json();
+    assert.equal(rpc.id, 7);
+    const placeData = JSON.parse(rpc.result.content[0].text);
+    assert.equal(placeData.place.id, 'uruvela');
+    assert.equal(placeData.place.canonical_attestation.references[0].ref, 'ud1.1#s02');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

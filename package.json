@@ -1,19 +1,22 @@
 {
   "name": "@dhamma-atlas/research-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Unified read-only Model Context Protocol (MCP) stdio server spanning Dhamma Ontology, Tipiṭaka Cosmos, and Jātaka Cosmos.",
+  "description": "Unified read-only Model Context Protocol (MCP) stdio & Streamable HTTP gateway spanning Dhamma Ontology, Tipiṭaka Cosmos, Jātaka Cosmos, and Buddhist Historical Atlas.",
   "bin": {
     "dhamma-research-mcp": "./src/server.mjs"
   },
   "exports": {
     ".": "./src/engine.mjs",
-    "./server": "./src/server.mjs"
+    "./protocol": "./src/protocol.mjs",
+    "./server": "./src/server.mjs",
+    "./http": "./src/http-server.mjs"
   },
   "scripts": {
     "build": "node scripts/build-snapshot.mjs --local",
     "start": "node src/server.mjs",
+    "start:http": "node src/http-server.mjs",
     "test": "node --test tests/*.test.mjs"
   },
   "engines": {
