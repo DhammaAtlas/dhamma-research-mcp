@@ -1,8 +1,13 @@
 {
   "name": "@dhamma-atlas/research-mcp",
   "version": "0.3.0",
-  "private": true,
+  "license": "MIT",
   "type": "module",
+  "homepage": "https://dhamma-atlas-nibbana.web.app/developers/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DhammaAtlas/dhamma-research-mcp.git"
+  },
   "description": "Unified read-only Model Context Protocol (MCP) stdio & Streamable HTTP gateway spanning Dhamma Ontology, Tipiṭaka Cosmos, Jātaka Cosmos, and Buddhist Historical Atlas.",
   "bin": {
     "dhamma-research-mcp": "./src/server.mjs"

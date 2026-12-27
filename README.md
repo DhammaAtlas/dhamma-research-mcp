@@ -1,6 +1,6 @@
 # Dhamma Research MCP (`@dhamma-atlas/research-mcp`)
 
-> **Status:** Active v0.3 (Private) · Zero-dependency read-only stdio & Streamable HTTP MCP gateway (11 tools + reusable AI Skill)
+> **Status:** Active v0.3 (Public · MIT) · Zero-dependency read-only stdio & Streamable HTTP MCP gateway (11 tools + reusable AI Skill)
 
 A unified, read-only **Model Context Protocol (MCP)** server spanning all four public/shared **DhammaAtlas** research pillars in one verified, quote-free snapshot:
 
