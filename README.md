@@ -1,26 +1,44 @@
-# Dhamma Research MCP
+# Dhamma Research MCP (`@dhamma-atlas/research-mcp`)
 
-> **Status:** Planned / Incubation (Private)
+> **Status:** Active v0.1 (Private) · Zero-dependency read-only stdio MCP gateway
 
-A planned unified, read-only **Model Context Protocol (MCP)** gateway spanning multiple DhammaAtlas knowledge graphs and research indexes.
+A unified, read-only **Model Context Protocol (MCP)** server spanning the public **DhammaAtlas** research corpora in one verified, quote-free snapshot:
 
-## Current state across DhammaAtlas
+- **Dhamma Ontology (v0.1 / Tipiṭaka v151 pin):** 203 canonical concepts + 82 contextual phrases with stable ASCII IDs, Sinhala-script Pāli, Sinhala, English, and Romanized aliases.
+- **Tipiṭaka Cosmos:** 198 cross-text hubs across 13 indexed Buddha Jayanthi Tipiṭaka books (98 physical shards), per-collection verified edge/receipt counts, and sample Tipitaka.lk citation IDs.
+- **Jātaka Cosmos (v76):** 550-title Sinhala catalogue crosswalk, 30 verified illustrated stories with SHA-256 source pins, commentary-scoped character appearances, and 48 Saṃsāra Thread stops.
 
-Dedicated read-only MCP servers already run inside individual repositories:
+## Supported Read-Only Tools
 
-- **[	ipitaka-knowledge-graph](https://github.com/DhammaAtlas/tipitaka-knowledge-graph):** local stdio MCP (bilingual receipts) + public stateless Streamable HTTP MCP (`https://dhammapada-cosmos.laceypigeon64.chatgpt.site/api/mcp`, citation IDs and Tipitaka.lk links only).
-- **[waharaka-deshana-cosmos](https://github.com/DhammaAtlas/waharaka-deshana-cosmos):** private local stdio MCP (archive statistics, lexical signals, comparative evidence ledger; never serves raw sermon text).
-- **[jataka-knowledge-graph](https://github.com/DhammaAtlas/jataka-knowledge-graph):** MCP server planned for a future stage.
+All tools are annotated `readOnlyHint: true`, bounded to 64 KiB per response, and explicitly declare indexed corpus boundaries:
 
-## Planned scope & guardrails
+| Tool | Purpose |
+| --- | --- |
+| `corpus_overview` | Returns verified counts, snapshot SHA-256, live URLs, and explicit scope boundaries. |
+| `search_concepts` | Multilingual search across ASCII IDs, English, Sinhala, Pāli, and Romanized Pāli with Tipiṭaka attestation counts. |
+| `get_concept_profile` | Full trilingual concept metadata plus per-collection Tipiṭaka edge/receipt counts and sample citation IDs. |
+| `search_jatakas` | Search all 550 Sinhala Jātaka catalogue slots and 30 verified stories by number, title, or theme. |
+| `get_jataka_story` | Verified story metadata, SHA-256 source receipts, commentary characters, or factual catalogue slot status. |
+| `trace_jataka_character` | Traditional commentary appearances and Saṃsāra Thread stops with paragraph-pinned locators. |
 
-- **Unified read-only toolset:** cross-corpus concept lookup, source-pinned passage receipts, directed semantic paths, and explicit corpus-coverage reporting.
-- **Strict privacy & copyright boundaries:** public HTTP endpoints return only citation IDs, provenance metadata, and primary-source links; private corpora remain strictly local-only.
-- **Honest scope refusals:** empty results always declare indexed corpus boundaries rather than implying doctrinal or textual absence.
-- **Automated grounding evals:** every release verified through official MCP client test suites before deployment.
+## Strict Guardrails
 
-## Activation checklist
+- **Quote-free & copyright-safe:** returns citation IDs, source URLs, SHA-256 pins, and concise editorial metadata — never republished primary prose.
+- **Private corpus isolation:** private sermon archives (such as `waharaka-deshana-cosmos`) are strictly excluded and verified absent in tests.
+- **Honest scope refusals:** empty searches or queued catalogue slots always state indexed coverage rather than fabricating identities or implying doctrinal absence.
 
-- [ ] Finalize shared tool contract across Tipiṭaka, Jātaka, and future public atlases.
-- [ ] Add Streamable HTTP + stdio transport adapters with strict corpus visibility isolation.
-- [ ] Port and unify cross-repo MCP grounding evaluation suites.
+## Connect Locally (Zero Dependencies, Node 22+)
+
+Replace `/absolute/path/to/dhamma-research-mcp` with your checkout path:
+
+```sh
+codex mcp add dhamma-research -- node "/absolute/path/to/dhamma-research-mcp/src/server.mjs"
+claude mcp add --transport stdio --scope user dhamma-research -- node "/absolute/path/to/dhamma-research-mcp/src/server.mjs"
+```
+
+## Rebuild Snapshot & Test
+
+```sh
+npm run build   # Regenerate data/snapshot.json + data/manifest.json from sibling checkouts
+npm test        # Run SHA-256 integrity, privacy, tool grounding, and live stdio JSON-RPC tests
+```

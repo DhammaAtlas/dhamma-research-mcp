@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createResearchEngine, loadVerifiedSnapshot } from '../src/engine.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+
+test('snapshot manifest SHA-256 verifies and strictly excludes private Waharaka archive data', () => {
+  const { manifest, snapshot } = loadVerifiedSnapshot();
+  assert.match(manifest.snapshot.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(snapshot.corpora.ontology.canonical_count, 203);
+  assert.equal(snapshot.corpora.ontology.contextual_count, 82);
+  assert.equal(snapshot.corpora.jataka.catalogue_titles, 550);
+  assert.equal(snapshot.corpora.jataka.verified_stories, 30);
+  assert.equal(snapshot.corpora.jataka.samsara_stops, 48);
+
+  const rawText = fs.readFileSync(path.join(ROOT, 'data/snapshot.json'), 'utf8');
+  assert.doesNotMatch(rawText, /raw-sermons|cd_track|Waharaka-study/i);
+});
+
+test('all 6 read-only tools return grounded, bounded results with explicit scope notes', () => {
+  const engine = createResearchEngine();
+
+  const overview = engine.callTool('corpus_overview');
+  assert.equal(overview.corpora.tipitaka.canonical_books, 13);
+  assert.ok(overview.scope_boundary.includes('strictly excluded'));
+
+  const tanhaHits = engine.callTool('search_concepts', { query: 'තණ්හා' });
+  assert.equal(tanhaHits.results[0].id, 'tanha');
+  assert.ok(tanhaHits.results[0].tipitaka_verified_edges > 100);
+
+  const profile = engine.callTool('get_concept_profile', { concept_id: 'nibbana' });
+  assert.equal(profile.concept.names.en, 'Nibbāna');
+  assert.ok(profile.tipitaka_coverage.collection_count > 10);
+
+  const jatHits = engine.callTool('search_jatakas', { query: 'ja28' });
+  assert.equal(jatHits.results[0].verified_story_id, 'ja28');
+
+  const ja1 = engine.callTool('get_jataka_story', { story_id: 'ja1' });
+  assert.equal(ja1.status, 'verified_identity');
+  assert.ok(ja1.story.sources.length >= 2);
+
+  // Queued catalogue slot must disclose unverified status and never fabricate identity
+  const queued = engine.callTool('get_jataka_story', { story_id: '500' });
+  assert.equal(queued.status, 'queued_catalogue_slot');
+  assert.match(queued.scope_note, /not yet one of the 30 verified stories/);
+
+  const trace = engine.callTool('trace_jataka_character', { character: 'Bodhisatta', limit: 5 });
+  assert.equal(trace.samsara_threads[0].thread_id, 'bodhisatta');
+  assert.equal(trace.samsara_threads[0].stops.length, 5);
+  assert.match(trace.scope_note, /never independently established historical identity/);
+});
+
+test('empty concept search discloses indexed coverage rather than implying doctrinal absence', () => {
+  const engine = createResearchEngine();
+  const empty = engine.callTool('search_concepts', { query: 'zzzznonexistentterm' });
+  assert.equal(empty.total_matches, 0);
+  assert.match(empty.scope_note, /does not imply absence/);
+});
+
+test('end-to-end stdio JSON-RPC MCP server handles initialize, tools/list, and tools/call', async () => {
+  const serverPath = path.join(ROOT, 'src/server.mjs');
+  const child = spawn(process.execPath, [serverPath], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  const responses = [];
+  let stderr = '';
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk.toString('utf8');
+  });
+
+  const done = new Promise((resolve, reject) => {
+    let buf = '';
+    child.stdout.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      let idx;
+      while ((idx = buf.indexOf('\n')) !== -1) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (line) responses.push(JSON.parse(line));
+        if (responses.length >= 3) {
+          child.stdin.end();
+          resolve();
+        }
+      }
+    });
+    child.on('error', reject);
+    child.on('exit', (code) => {
+      if (responses.length < 3) {
+        reject(new Error(`Server exited early (code=${code}): ${stderr}`));
+      }
+    });
+  });
+
+  const reqs = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', clientInfo: { name: 'test', version: '1.0' } } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'corpus_overview', arguments: {} } },
+  ];
+  for (const r of reqs) {
+    child.stdin.write(JSON.stringify(r) + '\n');
+  }
+
+  await done;
+
+  assert.equal(responses[0].id, 1);
+  assert.equal(responses[0].result.serverInfo.name, 'dhamma-research-mcp');
+
+  assert.equal(responses[1].id, 2);
+  assert.equal(responses[1].result.tools.length, 6);
+  for (const tool of responses[1].result.tools) {
+    assert.equal(tool.annotations.readOnlyHint, true);
+    assert.equal(tool.annotations.destructiveHint, false);
+  }
+
+  assert.equal(responses[2].id, 3);
+  const payload = JSON.parse(responses[2].result.content[0].text);
+  assert.equal(payload.corpora.ontology.canonical_count, 203);
+  assert.equal(payload.corpora.jataka.catalogue_titles, 550);
+});

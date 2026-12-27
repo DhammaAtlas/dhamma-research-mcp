@@ -1,0 +1,456 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_DATA_DIR = path.resolve(__dirname, '../data');
+const MAX_RESPONSE_BYTES = 64 * 1024;
+
+function fold(text) {
+  return String(text ?? '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+}
+
+function clampLimit(value, fallback = 10, max = 50) {
+  if (value === undefined || value === null) return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > max) {
+    throw new Error(`limit must be an integer between 1 and ${max}.`);
+  }
+  return n;
+}
+
+function requireQuery(value, name = 'query') {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 120) {
+    throw new Error(`${name} must be a non-empty string (max 120 characters).`);
+  }
+  return value.trim();
+}
+
+export function loadVerifiedSnapshot(dataDir = DEFAULT_DATA_DIR) {
+  const manifestPath = path.join(dataDir, 'manifest.json');
+  const snapshotPath = path.join(dataDir, 'snapshot.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const raw = fs.readFileSync(snapshotPath);
+  const actualSha = crypto.createHash('sha256').update(raw).digest('hex');
+  if (actualSha !== manifest.snapshot.sha256) {
+    throw new Error(
+      `Snapshot SHA-256 mismatch: expected ${manifest.snapshot.sha256}, got ${actualSha}`
+    );
+  }
+  return { manifest, snapshot: JSON.parse(raw.toString('utf8')) };
+}
+
+export function createResearchEngine(dataDir = DEFAULT_DATA_DIR) {
+  const { manifest, snapshot } = loadVerifiedSnapshot(dataDir);
+
+  function bounded(obj) {
+    const text = JSON.stringify(obj);
+    if (Buffer.byteLength(text, 'utf8') > MAX_RESPONSE_BYTES) {
+      throw new Error('Result exceeds 64 KiB ceiling; narrow your query or reduce limit.');
+    }
+    return obj;
+  }
+
+  function corpus_overview() {
+    return bounded({
+      scope_boundary: snapshot.scope_boundary,
+      snapshot_sha256: manifest.snapshot.sha256,
+      corpora: snapshot.corpora,
+    });
+  }
+
+  function search_concepts(args = {}) {
+    const q = requireQuery(args.query, 'query');
+    const includeContextual = Boolean(args.include_contextual);
+    const limit = clampLimit(args.limit, 10, 50);
+    const qLower = q.normalize('NFC').toLowerCase();
+    const qFold = fold(q);
+
+    const pool = Object.values(snapshot.ontology.canonical);
+    if (includeContextual) {
+      pool.push(...Object.values(snapshot.ontology.contextual));
+    }
+
+    const hits = [];
+    for (const entry of pool) {
+      const fields = [
+        entry.id,
+        entry.names.en,
+        entry.names.pi,
+        entry.names.si,
+        ...(entry.romanized_aliases ?? []),
+      ];
+      let score = 0;
+      for (const f of fields) {
+        const fl = String(f).normalize('NFC').toLowerCase();
+        const ff = fold(f);
+        if (fl === qLower || ff === qFold) score = Math.max(score, 100);
+        else if (fl.startsWith(qLower) || ff.startsWith(qFold)) score = Math.max(score, 60);
+        else if (fl.includes(qLower) || ff.includes(qFold)) score = Math.max(score, 30);
+      }
+      if (score > 0) {
+        const hub = snapshot.tipitaka_hubs[entry.id];
+        hits.push({
+          score,
+          id: entry.id,
+          type: entry.type,
+          tier: entry.tier,
+          names: entry.names,
+          romanized_aliases: entry.romanized_aliases,
+          tipitaka_collections: hub?.collection_count ?? 0,
+          tipitaka_verified_edges: hub?.total_verified_edges ?? 0,
+          explorer_url: `https://dhamma-atlas-tipitaka.web.app/?node=${entry.id}`,
+        });
+      }
+    }
+
+    hits.sort((a, b) => b.score - a.score || b.tipitaka_verified_edges - a.tipitaka_verified_edges || a.id.localeCompare(b.id));
+    const results = hits.slice(0, limit).map(({ score, ...rest }) => rest);
+
+    return bounded({
+      query: q,
+      include_contextual: includeContextual,
+      total_matches: hits.length,
+      results,
+      scope_note:
+        results.length === 0
+          ? `No match in the ${snapshot.corpora.ontology.canonical_count} canonical concepts${includeContextual ? ` or ${snapshot.corpora.ontology.contextual_count} contextual phrases` : ''}. Absence from this index does not imply absence from Buddhist texts.`
+          : 'Counts reflect verified Tipiṭaka Cosmos coverage only (13 indexed BJT books).',
+    });
+  }
+
+  function get_concept_profile(args = {}) {
+    const id = requireQuery(args.concept_id, 'concept_id').toLowerCase();
+    const includeContextual = Boolean(args.include_contextual);
+    const entry =
+      snapshot.ontology.canonical[id] ??
+      (includeContextual ? snapshot.ontology.contextual[id] : null);
+
+    if (!entry) {
+      throw new Error(
+        `Concept "${id}" not found in indexed ontology${includeContextual ? '' : ' (set include_contextual=true to search contextual phrases)'}.`
+      );
+    }
+
+    const hub = snapshot.tipitaka_hubs[id] ?? null;
+    const collections = hub
+      ? Object.entries(hub.by_collection)
+          .sort((a, b) => b[1].verified_edges - a[1].verified_edges || a[0].localeCompare(b[0]))
+          .slice(0, 25)
+          .map(([collection, stats]) => ({ collection, ...stats }))
+      : [];
+
+    return bounded({
+      concept: entry,
+      explorer_url: `https://dhamma-atlas-tipitaka.web.app/?node=${entry.id}`,
+      tipitaka_coverage: hub
+        ? {
+            collection_count: hub.collection_count,
+            total_verified_edges: hub.total_verified_edges,
+            total_distinct_receipts: hub.total_distinct_receipts,
+            top_collections: collections,
+          }
+        : {
+            collection_count: 0,
+            total_verified_edges: 0,
+            total_distinct_receipts: 0,
+            top_collections: [],
+            note: 'No cross-text hub entry in the current 13-book Tipiṭaka snapshot.',
+          },
+      scope_note: 'Quote-free citation summary. Open Tipiṭaka Cosmos or Tipitaka.lk receipts for full bilingual passages.',
+    });
+  }
+
+  function search_jatakas(args = {}) {
+    const q = args.query ? requireQuery(args.query, 'query') : '';
+    const themeFilter = args.theme ? fold(requireQuery(args.theme, 'theme')) : '';
+    const verifiedOnly = Boolean(args.verified_only);
+    const limit = clampLimit(args.limit, 10, 50);
+    const qFold = fold(q);
+    const qLower = q.normalize('NFC').toLowerCase();
+    const numericQuery = /^\d+$/.test(q) ? Number(q) : null;
+
+    const results = [];
+    for (const slot of snapshot.jataka.catalogue) {
+      const story = slot.verified_story_id ? snapshot.jataka.stories[slot.verified_story_id] : null;
+      if (verifiedOnly && !story) continue;
+
+      if (themeFilter) {
+        if (!story) continue;
+        const themeHit = story.themes.some(
+          (t) =>
+            fold(t.id).includes(themeFilter) ||
+            fold(t.en).includes(themeFilter) ||
+            t.si.toLowerCase().includes(themeFilter)
+        );
+        if (!themeHit) continue;
+      }
+
+      let score = q ? 0 : 10;
+      if (q) {
+        if (numericQuery !== null && slot.sinhala_number === numericQuery) score = 100;
+        if (story && story.id.toLowerCase() === qLower) score = 100;
+        const fields = [
+          slot.usj_label,
+          slot.sinhala_title,
+          story?.id ?? '',
+          story?.title?.en ?? '',
+          story?.title?.pi ?? '',
+          story?.title?.si ?? '',
+        ];
+        for (const f of fields) {
+          if (!f) continue;
+          const fl = f.normalize('NFC').toLowerCase();
+          const ff = fold(f);
+          if (fl === qLower || ff === qFold) score = Math.max(score, 95);
+          else if (fl.includes(qLower) || ff.includes(qFold)) score = Math.max(score, 50);
+        }
+      }
+
+      if (score > 0) {
+        results.push({
+          score,
+          sinhala_number: slot.sinhala_number,
+          status: slot.status,
+          verified_story_id: slot.verified_story_id,
+          usj_label: slot.usj_label,
+          sinhala_title: slot.sinhala_title,
+          title: story?.title ?? null,
+          themes: story?.themes?.map((t) => t.en) ?? [],
+          live_url: story?.live_url ?? null,
+        });
+      }
+    }
+
+    results.sort(
+      (a, b) =>
+        b.score - a.score ||
+        Number(Boolean(b.verified_story_id)) - Number(Boolean(a.verified_story_id)) ||
+        a.sinhala_number - b.sinhala_number
+    );
+
+    const sliced = results.slice(0, limit).map(({ score, ...rest }) => rest);
+    return bounded({
+      query: q || null,
+      theme: args.theme ?? null,
+      verified_only: verifiedOnly,
+      total_matches: results.length,
+      results: sliced,
+      scope_note: `Catalogue covers ${snapshot.corpora.jataka.catalogue_titles} Sinhala titles (${snapshot.corpora.jataka.verified_stories} verified stories; remaining slots are unverified catalogue entries).`,
+    });
+  }
+
+  function get_jataka_story(args = {}) {
+    const rawId = requireQuery(args.story_id, 'story_id').toLowerCase();
+    let story = snapshot.jataka.stories[rawId] ?? null;
+
+    if (!story && /^\d+$/.test(rawId)) {
+      const num = Number(rawId);
+      const slot = snapshot.jataka.catalogue.find((c) => c.sinhala_number === num);
+      if (slot?.verified_story_id) {
+        story = snapshot.jataka.stories[slot.verified_story_id];
+      } else if (slot) {
+        return bounded({
+          status: 'queued_catalogue_slot',
+          sinhala_number: slot.sinhala_number,
+          usj_label: slot.usj_label,
+          sinhala_title: slot.sinhala_title,
+          usj_url: slot.usj_url,
+          scope_note:
+            'This Sinhala catalogue number is indexed as metadata only and is not yet one of the 30 verified stories. No canonical Pāli identity or narrative text is fabricated.',
+        });
+      }
+    }
+
+    if (!story) {
+      throw new Error(
+        `Jātaka story "${args.story_id}" not found. Pass a verified story ID (e.g. "ja1", "ja28") or Sinhala catalogue number (1–550).`
+      );
+    }
+
+    return bounded({
+      status: 'verified_identity',
+      story,
+      scope_note:
+        'Canonical Pāli verse references, 1895 English commentary pins, Sinhala catalogue numbers, and editorial summaries remain strictly separated.',
+    });
+  }
+
+  function trace_jataka_character(args = {}) {
+    const q = requireQuery(args.character, 'character');
+    const limit = clampLimit(args.limit, 25, 50);
+    const qFold = fold(q);
+    const qLower = q.normalize('NFC').toLowerCase();
+
+    const matchingThreads = snapshot.jataka.samsara_threads
+      .filter(
+        (t) =>
+          fold(t.id).includes(qFold) ||
+          fold(t.name.en).includes(qFold) ||
+          t.name.si.toLowerCase().includes(qLower)
+      )
+      .map((t) => ({
+        thread_id: t.id,
+        name: t.name,
+        stop_count: t.stops.length,
+        stops: t.stops.slice(0, limit).map((st) => ({
+          story_id: st.story_id,
+          story_title: snapshot.jataka.stories[st.story_id]?.title ?? null,
+          actor_id: st.actor_id,
+          paragraph: st.paragraph,
+          sha256: st.sha256,
+          anchor: st.anchor,
+          live_url: `https://dhamma-atlas-jataka.web.app/?story=${st.story_id}`,
+        })),
+      }));
+
+    const appearances = [];
+    for (const story of Object.values(snapshot.jataka.stories)) {
+      for (const ch of story.characters) {
+        const hit =
+          fold(ch.id).includes(qFold) ||
+          fold(ch.name?.en ?? '').includes(qFold) ||
+          (ch.name?.si ?? '').toLowerCase().includes(qLower) ||
+          fold(ch.role_en).includes(qFold);
+        if (hit) {
+          appearances.push({
+            story_id: story.id,
+            story_title_en: story.title.en,
+            actor_id: ch.id,
+            name: ch.name,
+            role_en: ch.role_en,
+            locator: ch.locator,
+            paragraph: ch.paragraph,
+            sha256: ch.sha256,
+          });
+        }
+      }
+    }
+
+    return bounded({
+      character_query: q,
+      samsara_threads: matchingThreads,
+      story_scoped_appearances_total: appearances.length,
+      story_scoped_appearances: appearances.slice(0, limit),
+      scope_note:
+        'All character appearances and Saṃsāra Thread stops represent traditional commentary identifications across the 30 indexed stories, never independently established historical identity or chronological order.',
+    });
+  }
+
+  const TOOLS = [
+    {
+      name: 'corpus_overview',
+      description:
+        'Return verified coverage counts, SHA-256 snapshot identity, and explicit corpus scope boundaries across Dhamma Ontology, Tipiṭaka Cosmos, and Jātaka Cosmos.',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      handler: corpus_overview,
+    },
+    {
+      name: 'search_concepts',
+      description:
+        'Search canonical Buddhist concepts (and optional contextual phrases) across ASCII IDs, English, Sinhala, Sinhala-script Pāli, and Romanized Pāli, with Tipiṭaka attestation counts.',
+      inputSchema: {
+        type: 'object',
+        required: ['query'],
+        properties: {
+          query: { type: 'string', minLength: 1, maxLength: 120 },
+          include_contextual: { type: 'boolean', default: false },
+          limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
+        },
+        additionalProperties: false,
+      },
+      handler: search_concepts,
+    },
+    {
+      name: 'get_concept_profile',
+      description:
+        'Return full trilingual concept metadata, Romanized aliases, and per-collection Tipiṭaka Cosmos verified citation counts and sample receipt IDs.',
+      inputSchema: {
+        type: 'object',
+        required: ['concept_id'],
+        properties: {
+          concept_id: { type: 'string', minLength: 1, maxLength: 120 },
+          include_contextual: { type: 'boolean', default: false },
+        },
+        additionalProperties: false,
+      },
+      handler: get_concept_profile,
+    },
+    {
+      name: 'search_jatakas',
+      description:
+        'Search across all 550 Sinhala Jātaka catalogue slots and 30 verified illustrated stories by number, title, or theme.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', maxLength: 120 },
+          theme: { type: 'string', maxLength: 120 },
+          verified_only: { type: 'boolean', default: false },
+          limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
+        },
+        additionalProperties: false,
+      },
+      handler: search_jatakas,
+    },
+    {
+      name: 'get_jataka_story',
+      description:
+        'Return verified Jātaka story metadata, source receipts with SHA-256 pins, commentary character appearances, and caveats (or factual catalogue slot metadata for queued entries).',
+      inputSchema: {
+        type: 'object',
+        required: ['story_id'],
+        properties: {
+          story_id: { type: 'string', minLength: 1, maxLength: 120 },
+        },
+        additionalProperties: false,
+      },
+      handler: get_jataka_story,
+    },
+    {
+      name: 'trace_jataka_character',
+      description:
+        'Trace traditional commentary character appearances and Saṃsāra Thread stops across the 30 indexed Jātaka stories with paragraph-pinned locators.',
+      inputSchema: {
+        type: 'object',
+        required: ['character'],
+        properties: {
+          character: { type: 'string', minLength: 1, maxLength: 120 },
+          limit: { type: 'integer', minimum: 1, maximum: 50, default: 25 },
+        },
+        additionalProperties: false,
+      },
+      handler: trace_jataka_character,
+    },
+  ];
+
+  const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
+
+  return {
+    manifest,
+    snapshot,
+    listTools() {
+      return TOOLS.map(({ name, description, inputSchema }) => ({
+        name,
+        description,
+        inputSchema,
+        annotations: {
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      }));
+    },
+    callTool(name, args = {}) {
+      const tool = toolMap.get(name);
+      if (!tool) {
+        throw new Error(`Unknown tool: ${name}`);
+      }
+      return tool.handler(args ?? {});
+    },
+  };
+}
