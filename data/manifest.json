@@ -3,8 +3,8 @@
   "package_version": "0.4.1",
   "inputs": {
     "ontology_manifest_sha256": "e35eb0dfc7d600c270db9d7683d766f4e6d00221be9b5c94c803ad6f350db4c4",
-    "tipitaka_queue_sha256": "a063bd9764610d2306c0ab3ebd8ba8d2df97902f8d2a21cac4d72e5131e3a9c0",
-    "tipitaka_report_sha256": "800fe39256b369847f4d469be7d8ebd20da4dc1648496fd7dd38c64d7710f529",
+    "tipitaka_queue_sha256": "265fbc92652cde39ee0ffa54f6a8e6eec272a6c0c8a0e69ed588f91f4da69549",
+    "tipitaka_report_sha256": "ede2cc3a60d3ec714f12a62481e92f57b2ecfd453cd69dd8bf33024bed29642f",
     "jataka_stories_sha256": "748e7182731a5dc5cece7b8d2d247045de876387a407f16241e67f352f1c1224",
     "jataka_threads_sha256": "ae60b5bdd330ad461e605536e738ada023948400dffcfb9af2445e7eca1a1fbe",
     "jataka_catalogue_sha256": "6b3d0a981db418d0921c31d53da63e01d43ee7975e43292d1b9d9935a270a740",
@@ -17,7 +17,7 @@
   },
   "snapshot": {
     "file": "snapshot.json",
-    "bytes": 1962363,
-    "sha256": "14c69607530f7557c04bf1e0ffe5c768d6ddae7a6846404ec92b80dc93ac9ef4"
+    "bytes": 1984901,
+    "sha256": "2860811c47a1309873fa99dd645407343fc698ba229882c069235d4a41c05445"
   }
 }
