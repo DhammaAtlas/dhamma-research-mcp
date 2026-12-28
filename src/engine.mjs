@@ -714,10 +714,74 @@ export function createResearchEngineFromData(snapshot, manifest) {
       ? misattributionMatches[0].status
       : 'unverified_against_quote_free_index';
 
+    // Line-by-line passage audit when multiple lines/sentences are supplied
+    const sentences = [];
+    for (const line of raw.split(/\r?\n+/).map((l) => l.trim()).filter(Boolean)) {
+      for (const part of line.split(/(?<=[.!?।])\s+(?=[A-Z“"'\u0D80-\u0DFF])/)) {
+        const clean = part.trim();
+        if (clean) sentences.push(clean);
+      }
+    }
+
+    let sentenceAudit = null;
+    if (sentences.length > 1) {
+      sentenceAudit = sentences.slice(0, 20).map((sent, idx) => {
+        const sNorm = fold(sent).replace(/[^a-z0-9\u0d80-\u0dff\s]/gi, ' ').replace(/\s+/g, ' ').trim();
+        const sNfc = sent.normalize('NFC').toLowerCase();
+        const sMis = (snapshot.misattributions ?? [])
+          .filter((entry) =>
+            entry.patterns.some((pat) => {
+              const pf = fold(pat).replace(/[^a-z0-9\u0d80-\u0dff\s]/gi, ' ').replace(/\s+/g, ' ').trim();
+              return sNorm.includes(pf);
+            })
+          )
+          .map((e) => ({ id: e.id, status: e.status, closest_ref: e.closest_canonical.ref }));
+
+        const embeddedRefs = [];
+        for (const m of sent.matchAll(/\b(?:dn|mn|sn|an|ud|snp|iti|kp|dhp|thag|thig)\s*\d+(?:\.\d+)?\b/gi)) {
+          try {
+            const res = resolve_urn({ urn: `dhamma:tipitaka/${m[0].replace(/\s+/g, '').toLowerCase()}` });
+            embeddedRefs.push({ urn: res.urn, url: res.url });
+          } catch {}
+        }
+        for (const m of sent.matchAll(/\bdhamma:(?:concept|jataka|place|tipitaka)\/[a-z0-9_#.-]+\b/gi)) {
+          try {
+            const res = resolve_urn({ urn: m[0] });
+            embeddedRefs.push({ urn: res.urn, url: res.url });
+          } catch {}
+        }
+
+        const sConcepts = [];
+        for (const c of Object.values(snapshot.ontology.canonical)) {
+          const terms = [c.names.en, c.names.si, c.names.pi, ...(c.romanized_aliases ?? [])].filter(
+            (s) => s && s.length >= 3
+          );
+          const hit = terms.some((term) => {
+            const tf = fold(term).replace(/[^a-z0-9\u0d80-\u0dff\s]/gi, ' ').replace(/\s+/g, ' ').trim();
+            if (tf.length >= 4 && new RegExp(`(^|\\s)${tf.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(sNorm)) {
+              return true;
+            }
+            return /[\u0d80-\u0dff]/.test(term) && sNfc.includes(term.normalize('NFC').toLowerCase());
+          });
+          if (hit) sConcepts.push(c.id);
+        }
+
+        return {
+          line: idx + 1,
+          text: sent,
+          verdict: sMis.length ? sMis[0].status : embeddedRefs.length || sConcepts.length ? 'references_or_concepts_found' : 'unmatched',
+          misattributions: sMis,
+          embedded_refs: embeddedRefs,
+          concept_ids: sConcepts.slice(0, 6),
+        };
+      });
+    }
+
     return bounded({
       quote_verdict: quoteVerdict,
       misattribution_matches: misattributionMatches,
       detected_canonical_concepts: detectedConcepts.slice(0, 15),
+      sentence_audit: sentenceAudit,
       citation_check: citationCheck,
       scope_note:
         'DhammaAtlas public snapshots are quote-free: misattribution checks catch documented viral fake/paraphrased Buddha quotes, while verbatim verification of other passages requires inspecting the pinned primary source at Tipitaka.lk or SuttaCentral.',

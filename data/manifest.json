@@ -1,6 +1,6 @@
 {
   "schema_version": 3,
-  "package_version": "0.4.1",
+  "package_version": "0.5.0",
   "inputs": {
     "ontology_manifest_sha256": "e35eb0dfc7d600c270db9d7683d766f4e6d00221be9b5c94c803ad6f350db4c4",
     "tipitaka_queue_sha256": "265fbc92652cde39ee0ffa54f6a8e6eec272a6c0c8a0e69ed588f91f4da69549",
@@ -13,11 +13,11 @@
     "historical_places_sha256": "40b53dde61b2e783e9fcb1ec4cd8282890bbcb7c81afe6a0f20288535d553aa8",
     "historical_routes_sha256": "cc608ad502fb669e7b2eeffe32829bda5fe5d953f72eee5e8158f7100e05f1fc",
     "historical_manifest_sha256": "8513d8783bb47c821dd211c63ddc5cedebf6e5687a3f09e754fcc600ea8feb7e",
-    "misattributions_sha256": "0de9e6202a0f08a8486700bbe7dcfdf12438e2f95f6aefdaece7ac4309562ade"
+    "misattributions_sha256": "975a796039a7e3ca6fffa124a28174dcdaab38bf8dc429c5dfcc2eb8873fef05"
   },
   "snapshot": {
     "file": "snapshot.json",
-    "bytes": 1984901,
-    "sha256": "2860811c47a1309873fa99dd645407343fc698ba229882c069235d4a41c05445"
+    "bytes": 2006308,
+    "sha256": "97f13becaad68f68a6a3aa1a00f5fef282960b60d47c3e9f12a59bb26612c4e0"
   }
 }

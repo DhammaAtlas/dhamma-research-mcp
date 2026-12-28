@@ -195,7 +195,7 @@ function main() {
 
   const manifest = {
     schema_version: 3,
-    package_version: '0.4.1',
+    package_version: '0.5.0',
     inputs: {
       ontology_manifest_sha256: ontManifest.sha256,
       tipitaka_queue_sha256: tipQueue.sha256,
@@ -222,7 +222,7 @@ function main() {
   fs.writeFileSync(path.join(DATA_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   console.log(
-    `Built v0.4.1 data/snapshot.json (${manifest.snapshot.bytes} bytes, sha256=${snapshotSha.slice(0, 12)}...): ` +
+    `Built v0.5.0 data/snapshot.json (${manifest.snapshot.bytes} bytes, sha256=${snapshotSha.slice(0, 12)}...): ` +
       `${snapshot.corpora.ontology.canonical_count} canonical concepts, ` +
       `${snapshot.corpora.tipitaka.cross_text_hubs} Tipiṭaka hubs, ` +
       `${snapshot.corpora.jataka.catalogue_titles} Jātaka slots (${snapshot.corpora.jataka.verified_stories} verified), ` +

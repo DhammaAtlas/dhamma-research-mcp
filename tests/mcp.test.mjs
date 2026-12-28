@@ -13,7 +13,7 @@ const ROOT = path.resolve(__dirname, '..');
 
 test('v0.3 snapshot manifest SHA-256 verifies all 4 pillars + quote verifier and strictly excludes private Waharaka data', () => {
   const { manifest, snapshot } = loadVerifiedSnapshot();
-  assert.equal(manifest.package_version, '0.4.1');
+  assert.equal(manifest.package_version, '0.5.0');
   assert.match(manifest.snapshot.sha256, /^[0-9a-f]{64}$/);
   assert.equal(snapshot.corpora.ontology.canonical_count, 214);
   assert.equal(snapshot.corpora.ontology.contextual_count, 82);
@@ -22,7 +22,7 @@ test('v0.3 snapshot manifest SHA-256 verifies all 4 pillars + quote verifier and
   assert.equal(snapshot.corpora.jataka.samsara_stops, 48);
   assert.equal(snapshot.corpora.historical_atlas.total_places, 30);
   assert.equal(snapshot.corpora.historical_atlas.total_route_stops, 9);
-  assert.ok(snapshot.corpora.quote_verifier.misattributions_count >= 18);
+  assert.ok(snapshot.corpora.quote_verifier.misattributions_count >= 40);
 
   const rawText = fs.readFileSync(path.join(ROOT, 'data/snapshot.json'), 'utf8');
   assert.doesNotMatch(rawText, /raw-sermons|cd_track|Waharaka-study/i);
@@ -99,6 +99,14 @@ test('all 8 read-only tools return grounded, bounded results with explicit scope
   assert.equal(vq.quote_verdict, 'fake_unattested');
   assert.equal(vq.citation_check.verified, true);
   assert.ok(vq.detected_canonical_concepts.some((c) => c.id === 'kodha'));
+
+  const multi = engine.callTool('verify_quote', {
+    text: 'Holding on to anger is like drinking poison and expecting the other person to die. In AN 3.65 the Buddha teaches testing wholesome conduct. සිදුවන සෑම දෙයක්ම පෙර කර්මය නිසාම සිදු වේ.',
+  });
+  assert.equal(multi.sentence_audit.length, 3);
+  assert.equal(multi.sentence_audit[0].verdict, 'fake_unattested');
+  assert.equal(multi.sentence_audit[1].embedded_refs[0].urn, 'dhamma:tipitaka/an3.65');
+  assert.equal(multi.sentence_audit[2].verdict, 'fake_unattested');
 });
 
 test('empty concept search discloses indexed coverage rather than implying doctrinal absence', () => {
@@ -155,7 +163,7 @@ test('end-to-end stdio JSON-RPC MCP server handles initialize, tools/list (8 too
 
   await done;
 
-  assert.equal(responses[0].result.serverInfo.version, '0.4.1');
+  assert.equal(responses[0].result.serverInfo.version, '0.5.0');
   assert.equal(responses[1].result.tools.length, 11);
   for (const tool of responses[1].result.tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
