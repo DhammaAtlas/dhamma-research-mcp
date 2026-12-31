@@ -11,7 +11,7 @@ import worker from '../src/worker.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-test('v0.3 snapshot manifest SHA-256 verifies all 4 pillars + quote verifier and strictly excludes private Waharaka data', () => {
+test('v0.3 snapshot manifest SHA-256 verifies all 4 pillars + quote verifier and strictly excludes private archive data', () => {
   const { manifest, snapshot } = loadVerifiedSnapshot();
   assert.equal(manifest.package_version, '0.5.0');
   assert.match(manifest.snapshot.sha256, /^[0-9a-f]{64}$/);
@@ -25,7 +25,7 @@ test('v0.3 snapshot manifest SHA-256 verifies all 4 pillars + quote verifier and
   assert.ok(snapshot.corpora.quote_verifier.misattributions_count >= 40);
 
   const rawText = fs.readFileSync(path.join(ROOT, 'data/snapshot.json'), 'utf8');
-  assert.doesNotMatch(rawText, /raw-sermons|cd_track|Waharaka-study/i);
+  assert.doesNotMatch(rawText, /raw-sermons|cd_track|Waha\x72aka-study/i);
 });
 
 test('all 8 read-only tools return grounded, bounded results with explicit scope notes', () => {

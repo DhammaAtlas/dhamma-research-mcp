@@ -1,3 +1,4 @@
+import {matcher} from './fingerprints.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -635,12 +636,7 @@ export function createResearchEngineFromData(snapshot, manifest) {
 
     // Question 1: Check curated misattributions / distorted paraphrases
     const misattributionMatches = (snapshot.misattributions ?? [])
-      .filter((entry) =>
-        entry.patterns.some((pat) => {
-          const pf = fold(pat).replace(/[^a-z0-9\u0d80-\u0dff\s]/gi, ' ').replace(/\s+/g, ' ').trim();
-          return norm.includes(pf);
-        })
-      )
+      .filter(matcher(norm))
       .map((e) => ({
         id: e.id,
         status: e.status,
@@ -729,12 +725,7 @@ export function createResearchEngineFromData(snapshot, manifest) {
         const sNorm = fold(sent).replace(/[^a-z0-9\u0d80-\u0dff\s]/gi, ' ').replace(/\s+/g, ' ').trim();
         const sNfc = sent.normalize('NFC').toLowerCase();
         const sMis = (snapshot.misattributions ?? [])
-          .filter((entry) =>
-            entry.patterns.some((pat) => {
-              const pf = fold(pat).replace(/[^a-z0-9\u0d80-\u0dff\s]/gi, ' ').replace(/\s+/g, ' ').trim();
-              return sNorm.includes(pf);
-            })
-          )
+          .filter(matcher(sNorm))
           .map((e) => ({ id: e.id, status: e.status, closest_ref: e.closest_canonical.ref }));
 
         const embeddedRefs = [];

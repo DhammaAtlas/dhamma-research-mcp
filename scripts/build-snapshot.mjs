@@ -6,8 +6,9 @@
  * - jataka-knowledge-graph (550-title catalogue + 30 verified stories + 48 Saṃsāra Thread stops)
  * - buddhist-historical-atlas (30 evidence-tiered South & Southeast Asian sites + 9 transmission milestones)
  *
- * Strictly excludes private sermon archives (e.g. waharaka-deshana-cosmos).
+ * Strictly excludes private sermon archives.
  */
+import {publicEntry} from '../src/fingerprints.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -132,7 +133,7 @@ function main() {
   const snapshot = {
     schema_version: 2,
     scope_boundary:
-      'Quote-free research metadata covering Dhamma Ontology (v0.2 / Tipiṭaka v153, 214 canonical concepts), Tipiṭaka Cosmos (13 indexed BJT Khuddaka Nikāya books), Jātaka Cosmos (550-title catalogue, 30 verified stories), and Buddhist Historical Atlas (30 evidence-tiered South & Southeast Asian sites + 9 transmission milestones). Empty results reflect indexed coverage only, never doctrinal or historical absence. Private sermon archives (such as waharaka-deshana-cosmos) are strictly excluded.',
+      'Quote-free research metadata covering Dhamma Ontology (v0.2 / Tipiṭaka v153, 214 canonical concepts), Tipiṭaka Cosmos (13 indexed BJT Khuddaka Nikāya books), Jātaka Cosmos (550-title catalogue, 30 verified stories), and Buddhist Historical Atlas (30 evidence-tiered South & Southeast Asian sites + 9 transmission milestones). Empty results reflect indexed coverage only, never doctrinal or historical absence. Private sermon archives are strictly excluded.',
     corpora: {
       ontology: {
         package_version: ontManifest.data.package_version,
@@ -187,7 +188,7 @@ function main() {
     },
     historical_places: histPlaces.data.places,
     historical_routes: histRoutes.data.routes ?? [],
-    misattributions: misattributions.data.entries,
+    misattributions: misattributions.data.entries.map(publicEntry),
   };
 
   const snapshotText = JSON.stringify(snapshot) + '\n';
