@@ -2,7 +2,7 @@
 
 > **Status:** Active (Public · MIT) · Zero-dependency read-only stdio & Streamable HTTP MCP gateway (11 tools + reusable AI Skill)
 
-- **Public Read-Only MCP Endpoint (No API Key):** `https://mcp.lankaatlas.org/api/mcp` ([Health](https://mcp.lankaatlas.org/healthz))
+- **Public Read-Only MCP Endpoint (No API Key):** `https://mcp.lankaatlas.org/dhamma/mcp` ([Health](https://mcp.lankaatlas.org/healthz))
 - **Ecosystem Portals:** [LankaAtlas Main Portal](https://lankaatlas.org/) · [DhammaAtlas Portal](https://dhamma.lankaatlas.org/) · [Quote Verifier](https://dhamma.lankaatlas.org/verify/)
 
 A unified, read-only **Model Context Protocol (MCP)** server spanning all four public **DhammaAtlas** research pillars in one verified, quote-free snapshot:
@@ -20,7 +20,7 @@ Copy-paste into Claude Desktop, Cursor, Windsurf, or any Streamable HTTP MCP cli
 {
   "mcpServers": {
     "lankaatlas": {
-      "url": "https://mcp.lankaatlas.org/api/mcp"
+      "url": "https://mcp.lankaatlas.org/dhamma/mcp"
     }
   }
 }
@@ -28,10 +28,10 @@ Copy-paste into Claude Desktop, Cursor, Windsurf, or any Streamable HTTP MCP cli
 
 ```sh
 # Claude Code
-claude mcp add --transport http --scope user lankaatlas https://mcp.lankaatlas.org/api/mcp
+claude mcp add --transport http --scope user lankaatlas https://mcp.lankaatlas.org/dhamma/mcp
 
 # Codex CLI
-codex mcp add lankaatlas --url https://mcp.lankaatlas.org/api/mcp
+codex mcp add lankaatlas --url https://mcp.lankaatlas.org/dhamma/mcp
 ```
 
 ## Supported Read-Only Tools (11)
@@ -58,7 +58,7 @@ Drop [`skills/dhamma-atlas-research/SKILL.md`](skills/dhamma-atlas-research/SKIL
 
 ## Machine-Readable & AI Access
 
-- **Public Read-Only MCP Endpoint:** `https://mcp.lankaatlas.org/api/mcp` ([Health](https://mcp.lankaatlas.org/healthz))
+- **Public Read-Only MCP Endpoint:** `https://mcp.lankaatlas.org/dhamma/mcp` ([Health](https://mcp.lankaatlas.org/healthz))
 - **Ecosystem Discovery:** [`https://lankaatlas.org/llms.txt`](https://lankaatlas.org/llms.txt) · [`https://lankaatlas.org/llms-full.txt`](https://lankaatlas.org/llms-full.txt) · [`https://lankaatlas.org/ecosystem.json`](https://lankaatlas.org/ecosystem.json) · [`https://lankaatlas.org/sitemap.xml`](https://lankaatlas.org/sitemap.xml)
 - **DhammaAtlas Discovery:** [`https://dhamma.lankaatlas.org/llms.txt`](https://dhamma.lankaatlas.org/llms.txt) · [`https://dhamma.lankaatlas.org/sitemap.xml`](https://dhamma.lankaatlas.org/sitemap.xml)
 
